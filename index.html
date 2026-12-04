@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Higanbana Strike</title></head><body style="margin:0;background:#000">
+<script>
+setTimeout(function () {
+  if ((window.THREE && document.querySelector("canvas#c")) || document.getElementById("nogl")) return;
+  var m = document.createElement("div");
+  m.textContent = "Couldn't load the 3D engine. Check your connection and reload.";
+  m.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;font:16px/1.5 system-ui,sans-serif;background:#000;z-index:99999";
+  document.body.appendChild(m);
+}, 4000);
+</script>
+<script src="https://unpkg.com/three@0.159.0/build/three.min.js"></script>
+<script src="game.js"></script>
+</body></html>
