@@ -8,6 +8,19 @@ setTimeout(function () {
   document.body.appendChild(m);
 }, 4000);
 </script>
-<script src="https://unpkg.com/three@0.159.0/build/three.min.js"></script>
+<script>
+(function () {
+  var w = console.warn;
+  window.__restoreWarn = function () { console.warn = w; };
+  console.warn = function () {
+    var m = arguments[0];
+    if (typeof m === "string" && m.indexOf("build/three") !== -1) return;
+    return w.apply(console, arguments);
+  };
+})();
+</script>
+<script src="https://unpkg.com/three@0.159.0/build/three.min.js" onerror="window.__restoreWarn()"></script>
+<script>window.__restoreWarn();</script>
+<script src="art.js"></script>
 <script src="game.js"></script>
 </body></html>
