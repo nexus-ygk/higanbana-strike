@@ -1,4 +1,5 @@
-// HIGANBANA STRIKE v1.1 - a Counter-Strike: Source style browser FPS. Builds its own UI.
+// HIGANBANA STRIKE v1.2 - a Counter-Strike: Source style browser FPS. Builds its own UI.
+// Weapon finishes (procedural patterns) live in skins.js, loaded before art.js.
 // Art (textures, map dressing, models, effects) lives in art.js, loaded before this file.
 (function () {
 'use strict';
@@ -12,13 +13,25 @@ if (!THREE || !hasGL || !window.HGBArt) {
   document.body.appendChild(m);
   return;
 }
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 
 // ------------------------------------------------------------ settings (storage may be blocked in a sandboxed iframe)
-const SKEY = 'hgb_strike_settings_v11';
-const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true };
-try { const s = JSON.parse(window.localStorage.getItem(SKEY) || '{}'); if (s && typeof s === 'object') for (const k in settings) if (typeof s[k] === typeof settings[k]) settings[k] = s[k]; } catch (e) { /* no storage */ }
+// v1.2 key; v1.1 settings are still read (and migrated on the next save) so nothing is lost
+const SKEY = 'hgb_strike_settings_v12', SKEY_OLD = 'hgb_strike_settings_v11';
+const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1 };
+try {
+  const ls = window.localStorage, s = JSON.parse(ls.getItem(SKEY) || ls.getItem(SKEY_OLD) || '{}');
+  if (s && typeof s === 'object') for (const k in settings) if (typeof s[k] === typeof settings[k]) settings[k] = s[k];
+} catch (e) { /* no storage */ }
+settings.diff = Math.max(0, Math.min(2, Math.round(+settings.diff || 0)));
 function saveSettings() { try { window.localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* no storage */ } }
+// equipped weapon finishes { weaponId: skinId }
+const SKINS_KEY = 'hgb_strike_skins_v12';
+const SKINS = window.HGBSkins || null;
+const equippedSkins = {};
+const skinFits = (wid, sid) => !!(SKINS && SKINS.get(sid) && (wid === 'knife') === !!SKINS.get(sid).knife);
+try { const s = JSON.parse(window.localStorage.getItem(SKINS_KEY) || '{}'); if (s && typeof s === 'object') for (const k in s) if (typeof s[k] === 'string' && skinFits(k, s[k])) equippedSkins[k] = s[k]; } catch (e) { /* no storage */ }
+function saveSkins() { try { window.localStorage.setItem(SKINS_KEY, JSON.stringify(equippedSkins)); } catch (e) { /* no storage */ } }
 
 // ------------------------------------------------------------ UI
 const css = `
@@ -76,6 +89,24 @@ const css = `
 #prog{left:50%;top:60%;transform:translateX(-50%);width:240px;height:10px;border:1px solid #ffb000;display:none;border-radius:3px}#prog i{display:block;height:100%;background:#ffb000;width:0}
 body.inmenu .hud,body.inmenu #scope{display:none!important}
 #fps{left:198px;top:14px;font-size:11px;color:#fff;opacity:.7}
+#speedo small{font-size:12px;margin-left:8px;opacity:.85}
+.dif{min-width:64px;margin-left:3px}
+#skins{width:min(920px,96vw);max-height:94vh;overflow:auto}
+.skwrap{display:flex;gap:14px;align-items:flex-start}
+#skTabs{display:flex;flex-direction:column;gap:2px;min-width:140px}
+#skTabs .tab{padding:6px 10px;cursor:pointer;border-left:3px solid transparent;font-size:13px;border-radius:2px}
+#skTabs .tab:hover{background:#3a2c18}#skTabs .tab.on{background:#4a3a20;border-left-color:#c8102e}
+#skTabs .tab small{display:block;font-size:10px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.skmain{flex:1;min-width:0}
+#skPrev{display:block;width:100%;height:210px;border-radius:4px;background:radial-gradient(ellipse at 50% 60%,#3a1a1e 0,#140c0c 70%)}
+#skName{margin:8px 0 10px;font-size:15px;color:#fff;min-height:20px}#skName b{font-weight:normal}
+#skGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:38vh;overflow:auto;padding:2px}
+.sk{cursor:pointer;background:#1c1612;border:1px solid #3a2c1c;border-bottom:3px solid var(--rc);border-radius:3px;padding:5px;font-size:11px;text-align:center;color:#fff}
+.sk:hover{background:#2a2016}.sk.on{outline:2px solid #fff;background:#2e2216}
+.sk img,.sk .none{width:100%;height:48px;object-fit:cover;display:block;border-radius:2px;margin-bottom:4px}
+.sk .none{background:repeating-linear-gradient(45deg,#2a2a2c 0 6px,#232325 6px 12px)}
+.sk .r{color:var(--rc);font-size:10px;display:block;margin-top:2px}
+@media (max-width:700px){.skwrap{flex-direction:column}#skTabs{flex-direction:row;flex-wrap:wrap}}
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 document.body.insertAdjacentHTML('beforeend', `
@@ -95,13 +126,14 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="prog" class="hud"><i></i></div>
 <div id="buy" class="panel"></div>
 <div id="board" class="panel"></div>
-<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="quit">Quit to menu</div></div>
+<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Skins</div><div class="row" id="quit">Quit to menu</div></div>
 <div id="settings" class="panel"><h2>SETTINGS</h2>
  <div class="set"><span>Mouse sensitivity</span><input type="range" id="sens" min="0.3" max="5" step="0.05"><b id="sensV"></b></div>
  <div class="set"><span>Field of view</span><input type="range" id="fov" min="75" max="100" step="1"><b id="fovV"></b></div>
  <div class="set"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.05"><b id="volV"></b></div>
  <div class="set"><span>Auto-bhop (hold Space)</span><button class="tog" id="autobhop"></button></div>
  <div class="set"><span>Speedometer</span><button class="tog" id="speedoT"></button></div>
+ <div class="set"><span>Bot difficulty</span><span style="min-width:0"><button class="tog dif" data-d="0">Easy</button><button class="tog dif" data-d="1">Normal</button><button class="tog dif" data-d="2">Hard</button></span></div>
  <button class="pbtn" id="setBack">Back</button>
 </div>
 <div id="controls" class="panel"><h2>CONTROLS</h2>
@@ -121,16 +153,20 @@ document.body.insertAdjacentHTML('beforeend', `
  <tr><td>Esc</td><td>Pause</td></tr>
  <tr><td>Arrow keys</td><td>Look, when the mouse can't be captured (or hold right-click and drag)</td></tr>
  </table>
- <div class="tips">Bhop tips: hold Space or scroll the wheel to jump on landing; strafe A/D while turning the mouse in the air to gain speed.</div>
+ <div class="tips">Bhop tips: hold Space or scroll the wheel to jump on landing. Air strafe: in the air, release W, hold A or D and turn the mouse the same way (A + mouse left, D + mouse right). Holding W in the air gains nothing.<br>Shooting: stand still or crouch for accuracy. Running, and especially jumping, throws shots wide; SMGs and pistols forgive moving the most.</div>
  <button class="pbtn" id="ctlBack">Back</button>
+</div>
+<div id="skins" class="panel"><h2>SKINS · INVENTORY</h2>
+ <div class="skwrap"><div id="skTabs"></div><div class="skmain"><canvas id="skPrev" width="560" height="210"></canvas><div id="skName"></div><div id="skGrid"></div></div></div>
+ <button class="pbtn" id="skBack">Back</button>
 </div>
 <div id="menu">
  <canvas id="lilyart" width="900" height="1000"></canvas>
  <h1>HIGANBANA <b>STRIKE</b></h1><div class="tag">❀ de_higanbana · 5v5 bomb defusal ❀</div>
  <div class="grp"><label>Team</label><button data-team="T" class="on">Terrorists</button><button data-team="CT">Counter-Terrorists</button></div>
- <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1" class="on">Normal</button><button data-diff="2">Hard</button><button data-diff="3">Expert</button></div>
+ <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1">Normal</button><button data-diff="2">Hard</button></div>
  <button id="play">PLAY</button>
- <div class="sub2"><button id="mSettings">Settings</button><button id="mControls">Controls</button></div>
+ <div class="sub2"><button id="mSkins">Skins</button><button id="mSettings">Settings</button><button id="mControls">Controls</button></div>
  <div id="ver">${VERSION}</div>
 </div>`);
 const $ = (id) => document.getElementById(id);
@@ -167,23 +203,44 @@ const SND = {
 };
 
 // ------------------------------------------------------------ weapons
+// v1.2 balance. dmg = body damage at point blank; head = dmg x hsMul (4). pen = share of body damage that goes through armor,
+// hpen = share of head damage that goes through a helmet. fall: [start m, end m, multiplier at end] linear damage falloff.
+// spread (rad) standing; run = extra at full run speed; air = extra while airborne; spray = extra per shot of heat; recover = recoil/heat recovery per second.
 const W = {
   knife: { name: 'Knife', slot: 3, dmg: 50, rate: 0.45, mag: 0, res: 0, pen: 0.85, speed: 6.4, spread: 0, run: 0, kick: 0, range: 2, price: 0, reward: 1500, snd: [0.1, 2000, 6] },
-  glock: { name: 'Glock-18', slot: 2, dmg: 28, rate: 0.15, mag: 20, res: 120, pen: 0.47, speed: 6.2, spread: 0.008, run: 0.03, kick: 0.6, price: 200, reward: 300, team: 'T', reload: 2.2, snd: [0.12, 2600, 9] },
-  usp: { name: 'USP-S', slot: 2, dmg: 34, rate: 0.17, mag: 12, res: 100, pen: 0.5, speed: 6.2, spread: 0.007, run: 0.03, kick: 0.7, price: 200, reward: 300, team: 'CT', reload: 2.5, snd: [0.1, 1400, 9] },
-  deagle: { name: 'Desert Eagle', slot: 2, dmg: 53, rate: 0.25, mag: 7, res: 35, pen: 0.93, speed: 6.0, spread: 0.01, run: 0.06, kick: 2.2, price: 650, reward: 300, reload: 2.2, snd: [0.25, 1800, 6] },
-  mp5: { name: 'MP5', slot: 1, dmg: 26, rate: 0.08, mag: 30, res: 120, pen: 0.6, speed: 6.0, spread: 0.01, run: 0.02, kick: 0.45, price: 1500, reward: 600, reload: 2.6, snd: [0.1, 2200, 9] },
-  galil: { name: 'Galil', slot: 1, dmg: 30, rate: 0.09, mag: 35, res: 90, pen: 0.77, speed: 5.7, spread: 0.008, run: 0.07, kick: 0.85, price: 2000, reward: 300, team: 'T', reload: 2.9, snd: [0.18, 2000, 7] },
-  famas: { name: 'FAMAS', slot: 1, dmg: 30, rate: 0.09, mag: 25, res: 90, pen: 0.7, speed: 5.7, spread: 0.008, run: 0.07, kick: 0.8, price: 2250, reward: 300, team: 'CT', reload: 3.3, snd: [0.18, 2100, 7] },
-  ak47: { name: 'AK-47', slot: 1, dmg: 36, rate: 0.1, mag: 30, res: 90, pen: 0.77, speed: 5.5, spread: 0.004, run: 0.09, kick: 1.05, price: 2500, reward: 300, team: 'T', reload: 2.5, snd: [0.22, 1700, 6] },
-  m4a1: { name: 'M4A1', slot: 1, dmg: 33, rate: 0.09, mag: 30, res: 90, pen: 0.7, speed: 5.6, spread: 0.004, run: 0.08, kick: 0.8, price: 3100, reward: 300, team: 'CT', reload: 3.1, snd: [0.14, 1300, 8] },
-  awp: { name: 'AWP', slot: 1, dmg: 115, rate: 1.45, mag: 10, res: 30, pen: 0.97, speed: 4.8, spread: 0.0, run: 0.12, kick: 3, price: 4750, reward: 100, reload: 3.6, scope: true, snd: [0.5, 900, 4] },
+  glock: { name: 'Glock-18', slot: 2, dmg: 26, pen: 0.4, hpen: 0.4, fall: [5, 30, 0.55], rate: 0.15, mag: 20, res: 120, speed: 6.2, spread: 0.008, run: 0.03, air: 0.1, spray: 0.002, kick: 0.6, recover: 9, semi: true, price: 200, reward: 300, team: 'T', reload: 2.2, snd: [0.12, 2600, 9] },
+  usp: { name: 'USP-S', slot: 2, dmg: 32, pen: 0.45, hpen: 0.45, fall: [6, 35, 0.6], rate: 0.17, mag: 12, res: 100, speed: 6.2, spread: 0.007, run: 0.03, air: 0.1, spray: 0.0022, kick: 0.7, recover: 9, semi: true, price: 200, reward: 300, team: 'CT', reload: 2.5, snd: [0.1, 1400, 9] },
+  deagle: { name: 'Desert Eagle', slot: 2, dmg: 54, pen: 0.72, hpen: 0.85, fall: [8, 45, 0.6], rate: 0.25, mag: 7, res: 35, speed: 6.0, spread: 0.01, run: 0.06, air: 0.14, spray: 0.006, kick: 2.2, recover: 5, semi: true, price: 650, reward: 300, reload: 2.2, snd: [0.25, 1800, 6] },
+  mp5: { name: 'MP5', slot: 1, dmg: 26, pen: 0.55, hpen: 0.55, fall: [5, 30, 0.5], rate: 0.08, mag: 30, res: 120, speed: 6.0, spread: 0.01, run: 0.018, air: 0.06, spray: 0.0016, kick: 0.45, recover: 8, price: 1500, reward: 600, reload: 2.6, snd: [0.1, 2200, 9] },
+  pump: { name: 'Pump Shotgun', slot: 1, dmg: 20, pellets: 9, pelletSpread: 0.045, hsMul: 3, pen: 0.5, hpen: 0.5, fall: [3, 16, 0.15], rate: 0.85, mag: 8, res: 32, speed: 5.8, spread: 0, run: 0.015, air: 0.05, spray: 0, kick: 2.4, recover: 4, semi: true, price: 1200, reward: 900, reload: 3.0, snd: [0.3, 1100, 5] },
+  galil: { name: 'Galil', slot: 1, dmg: 29, pen: 0.75, hpen: 0.7, fall: [8, 45, 0.65], rate: 0.09, mag: 35, res: 90, speed: 5.7, spread: 0.006, run: 0.075, air: 0.12, spray: 0.0032, kick: 0.85, recover: 6, price: 2000, reward: 300, team: 'T', reload: 2.9, snd: [0.18, 2000, 7] },
+  famas: { name: 'FAMAS', slot: 1, dmg: 29, pen: 0.7, hpen: 0.68, fall: [8, 45, 0.65], rate: 0.09, mag: 25, res: 90, speed: 5.7, spread: 0.006, run: 0.075, air: 0.12, spray: 0.003, kick: 0.8, recover: 6, price: 2250, reward: 300, team: 'CT', reload: 3.3, snd: [0.18, 2100, 7] },
+  ak47: { name: 'AK-47', slot: 1, dmg: 35, pen: 0.77, hpen: 0.75, fall: [10, 55, 0.7], rate: 0.1, mag: 30, res: 90, speed: 5.5, spread: 0.0045, run: 0.09, air: 0.13, spray: 0.0037, kick: 1.05, recover: 6, price: 2500, reward: 300, team: 'T', reload: 2.5, snd: [0.22, 1700, 6] },
+  m4a1: { name: 'M4A1', slot: 1, dmg: 32, pen: 0.7, hpen: 0.68, fall: [12, 60, 0.75], rate: 0.09, mag: 30, res: 90, speed: 5.6, spread: 0.0032, run: 0.08, air: 0.12, spray: 0.0026, kick: 0.75, recover: 6.5, price: 3100, reward: 300, team: 'CT', reload: 3.1, snd: [0.14, 1300, 8] },
+  awp: { name: 'AWP', slot: 1, dmg: 110, pen: 0.93, hpen: 1, fall: [8, 50, 0.91], rate: 1.45, mag: 10, res: 30, speed: 4.8, spread: 0.0, run: 0.12, air: 0.25, spray: 0, kick: 3, recover: 3, semi: true, price: 4750, reward: 100, reload: 3.6, scope: true, snd: [0.5, 900, 4] },
   he: { name: 'HE Grenade', slot: 4, price: 300, speed: 6.2, reward: 300 }
 };
+// damage multiplier with distance (meters)
+function falloff(w, dist) { if (!w.fall) return 1; const [a, b, m] = w.fall, k = Math.max(0, Math.min(1, (dist - a) / (b - a))); return 1 - (1 - m) * k; }
+const dmgAt = (w, dist) => w.dmg * falloff(w, dist);
+// spread for any shooter (player and bots use the same rules): standing base + movement + airborne + spray heat; crouching tightens
+function weaponSpread(a, id, isScoped) {
+  const w = W[id]; if (!w || !w.mag) return 0;
+  const sp = Math.hypot(a.vel.x, a.vel.z), air = !a.onGround, top = w.speed || 6, still = top * 0.34;
+  let s = w.spread + w.run * Math.max(0, Math.min(1.2, (sp - still) / (top - still)));
+  if (air) s += w.air != null ? w.air : 0.12;
+  if (a.ducked && !air) s *= 0.75;
+  s += Math.min(a.heat || 0, 10) * (w.spray || 0);
+  if (w.scope) { if (!isScoped) s += 0.08; else if (sp > 1 || air) s += 0.05; }
+  return s;
+}
+// deterministic recoil pattern: per-shot view kick for shot n (1-based) -> [pitch, yaw]
+function recoilStep(w, n) { return [0.012 * w.kick * (n < 9 ? 1 : 0.3), (n > 6 ? Math.sin(n * 0.7) * 0.012 : Math.sin(n * 1.7) * 0.0015) * w.kick]; }
+function recoilClimb(w, heat) { let p = 0; for (let n = 1; n <= Math.floor(heat); n++) p += recoilStep(w, n)[0]; return p; }
 const BUY = [
-  ['1', 'Pistol', (t) => t === 'T' ? 'glock' : 'usp'], ['2', 'Deagle', () => 'deagle'], ['3', 'MP5', () => 'mp5'],
-  ['4', 'Galil / FAMAS', (t) => t === 'T' ? 'galil' : 'famas'], ['5', 'AK-47 / M4A1', (t) => t === 'T' ? 'ak47' : 'm4a1'],
-  ['6', 'AWP', () => 'awp'], ['7', 'Kevlar + Helmet', () => 'armor'], ['8', 'HE Grenade', () => 'he'], ['9', 'Defuse kit (CT)', () => 'kit']
+  ['1', 'Pistol', (t) => t === 'T' ? 'glock' : 'usp'], ['2', 'Deagle', () => 'deagle'], ['3', 'MP5', () => 'mp5'], ['4', 'Pump Shotgun', () => 'pump'],
+  ['5', 'Galil / FAMAS', (t) => t === 'T' ? 'galil' : 'famas'], ['6', 'AK-47 / M4A1', (t) => t === 'T' ? 'ak47' : 'm4a1'],
+  ['7', 'AWP', () => 'awp'], ['8', 'Kevlar + Helmet', () => 'armor'], ['9', 'HE Grenade', () => 'he'], ['0', 'Defuse kit (CT)', () => 'kit']
 ];
 
 // ------------------------------------------------------------ map
@@ -304,6 +361,8 @@ function pmove(a, wish, wishspeed, dt, jump, world) {
   return { onG: a.onGround, jumped, landed };
 }
 // @@PHYS-END
+// the player's movement runs at a fixed 100 Hz tick (like a 100-tick Source server) so bhop / air-strafe gains don't depend on frame rate
+const TICK = 1 / 100;
 const world = {
   floorH(x, z) { let h = 0; for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) { const g = groundAt(x + ox, z + oz); if (g > h) h = g; } return h; },
   blocked(x, z, y) {
@@ -354,7 +413,7 @@ const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, GW, GH
 // ------------------------------------------------------------ actors
 const NAMES = { T: ['Vinny', 'Crusher', 'Ringo', 'Moe', 'Shank', 'Rock'], CT: ['Hank', 'Kurt', 'Wolf', 'Zach', 'Chet', 'Brett'] };
 const PLAYER_NAME = '[HGB] w8eyzzz';
-let actors = [], player, diff = 1, myTeam = 'T', score = { T: 0, CT: 0 }, roundNo = 0, lossStreak = { T: 0, CT: 0 };
+let actors = [], player, diff = settings.diff, myTeam = 'T', score = { T: 0, CT: 0 }, roundNo = 0, lossStreak = { T: 0, CT: 0 };
 function newActor(team, name, isPlayer) {
   const a = { team, name, isPlayer, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, hp: 100, armor: 0, helmet: false, alive: true,
     money: 800, kills: 0, deaths: 0, primary: null, secondary: team === 'T' ? 'glock' : 'usp', cur: 'secondary', ammo: {}, he: 0, kit: false,
@@ -409,11 +468,12 @@ function startRound() {
   ART.clearDecals();
   for (const a of actors) {
     if (!a.alive) { a.primary = null; a.secondary = a.team === 'T' ? 'glock' : 'usp'; a.armor = 0; a.helmet = false; a.kit = false; a.he = 0; giveWeapon(a, a.secondary); }
-    a.alive = true; a.hp = 100; a.vel.set(0, 0, 0); a.shots = 0; a.reloadT = 0; a.plantT = 0; a.defuseT = 0; a.target = null; a.deadT = 0;
+    a.alive = true; a.hp = 100; a.vel.set(0, 0, 0); a.shots = 0; a.heat = 0; a.trackT = 0; a.lastTarget = null; a.reloadT = 0; a.plantT = 0; a.defuseT = 0; a.target = null; a.deadT = 0;
     a.crouch = false; a.ducked = false; a.eyeH = STAND_EYE; a.onGround = true; a.alertPos = null; a.alertT = -99;
     for (const id in a.ammo) a.ammo[id] = { mag: W[id].mag, res: W[id].res };
     const [cx, cz] = randCell(SPAWN[a.team]); a.pos.copy(cellC(cx, cz)).add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 0, (Math.random() - 0.5) * 1.5));
     a.yaw = a.team === 'T' ? 0 : Math.PI; a.pitch = 0;
+    if (a.isPlayer) { prevPos.copy(a.pos); physAcc = 0; recoilPitch = 0; recoilYaw = 0; }
     a.cur = a.primary ? 'primary' : 'secondary';
     if (!a.isPlayer) {
       ART.resetBot(a.mesh);
@@ -433,6 +493,7 @@ function botBuy(a) {
     else if (a.money >= W[rifle].price + 650) { a.money -= W[rifle].price; giveWeapon(a, rifle); }
     else if (a.money >= 2400) { const s = a.team === 'T' ? 'galil' : 'famas'; a.money -= W[s].price; giveWeapon(a, s); }
     else if (a.money >= 1500 && Math.random() < 0.5) { a.money -= 1500; giveWeapon(a, 'mp5'); }
+    else if (a.money >= 1200 + 650 && Math.random() < 0.35) { a.money -= 1200; giveWeapon(a, 'pump'); }
     else if (a.money >= 650 && roundNo > 1 && Math.random() < 0.5) { a.money -= 650; giveWeapon(a, 'deagle'); }
   }
   if (a.money >= 1000 && (a.armor < 100 || !a.helmet)) { a.money -= 1000; a.armor = 100; a.helmet = true; } else if (a.money >= 650 && a.armor < 100) { a.money -= 650; a.armor = 100; }
@@ -466,12 +527,17 @@ function addFeed(killer, victim, wid, hs) {
 }
 function damage(target, dmg, pen, head, attacker, wid) {
   if (!target.alive) return;
-  let d = dmg * (head ? 4 : 1);
-  if (target.armor > 0 && (!head || target.helmet)) { const absorbed = d * (1 - pen); d -= absorbed; target.armor = Math.max(0, target.armor - absorbed / 2); }
+  const w = W[wid];
+  let d = dmg * (head ? (w && w.hsMul) || 4 : 1);
+  if (target.armor > 0 && (!head || target.helmet)) { const p = head && w && w.hpen != null ? w.hpen : pen; const absorbed = d * (1 - p); d -= absorbed; target.armor = Math.max(0, target.armor - absorbed / 2); }
   target.hp -= Math.round(d);
   if (target.isPlayer) { $('dmg').style.boxShadow = 'inset 0 0 140px rgba(200,0,0,.65)'; setTimeout(() => ($('dmg').style.boxShadow = 'inset 0 0 120px rgba(200,0,0,0)'), 120); }
   if (attacker && attacker.isPlayer) head ? SND.ding() : SND.hit();
-  if (!target.isPlayer && attacker) { target.target = attacker; target.react = Math.min(target.react, 0.15); target.alertPos = attacker.pos.clone(); target.alertT = now; }
+  if (!target.isPlayer && attacker && attacker !== target) { // shot bots turn to the shooter, but still need a moment to react
+    const D = DIFF[diff];
+    if (target.target !== attacker) { target.react = D.hitReact * (0.8 + Math.random() * 0.4); target.trackT = 0; } else target.react = Math.min(target.react, D.hitReact);
+    target.target = attacker; target.alertPos = attacker.pos.clone(); target.alertT = now;
+  }
   if (target.hp <= 0) kill(target, attacker, wid, head);
   if (target.isPlayer || (attacker && attacker.isPlayer)) updateHUD();
 }
@@ -505,14 +571,14 @@ const keys = {}; let mouseDown = false, rmb = false, locked = false, fallbackLoo
 let jumpBuf = -1, spaceArmed = false, inspectT = 0;
 const panelOpen = (id) => $(id).style.display === 'block';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && (panelOpen('settings') || panelOpen('controls'))) { closeSub(); e.preventDefault(); return; }
+  if (e.code === 'Escape' && (panelOpen('settings') || panelOpen('controls') || panelOpen('skins'))) { closeSub(); e.preventDefault(); return; }
   if (state === 'menu') return;
   if (e.code === 'Space' && !e.repeat) spaceArmed = true;
   keys[e.code] = true;
   if (e.code === 'Tab') { e.preventDefault(); showBoard(true); }
   if (e.code === 'Escape') togglePause();
   if (e.code === 'KeyB') toggleBuy();
-  if ($('buy').style.display === 'block' && /^Digit[1-9]$/.test(e.code)) { buy(e.code.slice(5)); return; }
+  if ($('buy').style.display === 'block' && /^Digit[0-9]$/.test(e.code)) { buy(e.code.slice(5)); return; }
   if (!player.alive) return;
   if (e.code === 'Digit1' && player.primary) switchTo('primary');
   if (e.code === 'Digit2') switchTo('secondary');
@@ -559,15 +625,52 @@ $('quit').onclick = () => { paused = false; $('pause').style.display = 'none'; c
 
 // settings / controls screens (open from the main menu or the pause menu)
 let subFrom = null;
-function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; $('settings').style.display = 'none'; $('controls').style.display = 'none'; $(id).style.display = 'block'; syncSettingsUI(); }
-function closeSub(silent) { $('settings').style.display = 'none'; $('controls').style.display = 'none'; if (!silent && subFrom === 'pause' && paused) $('pause').style.display = 'block'; subFrom = null; }
+const SUBS = ['settings', 'controls', 'skins'];
+function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); }
+function closeSub(silent) { SUBS.forEach((k) => ($(k).style.display = 'none')); ART.previewClose(); if (!silent && subFrom === 'pause' && paused) $('pause').style.display = 'block'; subFrom = null; }
 function syncSettingsUI() {
   $('sens').value = settings.sens; $('sensV').textContent = (+settings.sens).toFixed(2);
   $('fov').value = settings.fov; $('fovV').textContent = settings.fov + '°';
   $('vol').value = settings.vol; $('volV').textContent = Math.round(settings.vol * 100) + '%';
   $('autobhop').textContent = settings.autobhop ? 'ON' : 'OFF'; $('autobhop').classList.toggle('on', settings.autobhop);
   $('speedoT').textContent = settings.speedo ? 'ON' : 'OFF'; $('speedoT').classList.toggle('on', settings.speedo);
+  document.querySelectorAll('.dif').forEach((b) => b.classList.toggle('on', +b.dataset.d === settings.diff));
+  document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('on', +b.dataset.diff === settings.diff));
 }
+function setDiff(d) { settings.diff = diff = Math.max(0, Math.min(2, d | 0)); saveSettings(); syncSettingsUI(); }
+document.querySelectorAll('.dif').forEach((b) => (b.onclick = () => setDiff(+b.dataset.d)));
+
+// ------------------------------------------------------------ skins / inventory (equip one finish per weapon; bots roll random ones)
+const SKIN_WEAPONS = ['ak47', 'm4a1', 'galil', 'famas', 'awp', 'mp5', 'pump', 'glock', 'usp', 'deagle', 'knife'];
+let skinTab = 'ak47';
+ART.setSkins(equippedSkins);
+function skinLabel(wid) { const s = SKINS && equippedSkins[wid] && SKINS.get(equippedSkins[wid]); return s ? s.name : 'Default'; }
+function openSkins() {
+  if (!SKINS) { $('skGrid').innerHTML = '<div style="opacity:.7">Skins could not be loaded.</div>'; return; }
+  const cv2 = $('skPrev');
+  if (!ART.previewOpen(cv2)) cv2.dataset.flat = '1';
+  renderSkins();
+}
+function renderSkins() {
+  $('skTabs').innerHTML = SKIN_WEAPONS.map((id) => `<div class="tab ${id === skinTab ? 'on' : ''}" data-w="${id}">${esc(W[id].name)}<small>${esc(skinLabel(id))}</small></div>`).join('');
+  $('skTabs').querySelectorAll('.tab').forEach((t) => (t.onclick = () => { skinTab = t.dataset.w; renderSkins(); }));
+  const cur = equippedSkins[skinTab] || '', list = SKINS.forWeapon(skinTab);
+  const card = (sid, name, rar) => { const R2 = rar ? SKINS.RARITY[rar] : { name: 'Stock', color: '#6a6a6a' };
+    return `<div class="sk ${sid === cur ? 'on' : ''}" data-s="${sid}" style="--rc:${R2.color}" title="${esc(name)} · ${esc(R2.name)}">${sid ? `<img src="${SKINS.swatch(sid)}" alt="">` : '<div class="none"></div>'}${esc(name)}<span class="r">${esc(R2.name)}</span></div>`; };
+  $('skGrid').innerHTML = card('', 'Default', null) + list.map((sk) => card(sk.id, sk.name, sk.rarity)).join('');
+  $('skGrid').querySelectorAll('.sk').forEach((c) => (c.onclick = () => equipSkin(skinTab, c.dataset.s)));
+  const sk = cur && SKINS.get(cur), rr = sk ? SKINS.RARITY[sk.rarity] : null;
+  $('skName').innerHTML = `${esc(W[skinTab].name)} <span style="opacity:.6">|</span> <b style="color:${rr ? rr.color : '#ccc'}">${esc(sk ? sk.name : 'Default')}</b>${rr ? ` <span style="font-size:12px;color:${rr.color}">· ${esc(rr.name)}</span>` : ''}`;
+  const cv2 = $('skPrev');
+  if (cv2.dataset.flat) { const g2 = cv2.getContext('2d'); if (g2) { g2.clearRect(0, 0, cv2.width, cv2.height); const c = sk && SKINS.canvas(cur, 256); if (c) { g2.fillStyle = g2.createPattern(c, 'repeat'); g2.fillRect(cv2.width * 0.15, cv2.height * 0.35, cv2.width * 0.7, cv2.height * 0.3); } } }
+  else ART.previewSet(skinTab, cur || null);
+}
+function equipSkin(wid, sid) {
+  if (sid && skinFits(wid, sid)) equippedSkins[wid] = sid; else delete equippedSkins[wid];
+  saveSkins(); ART.setSkins(equippedSkins); renderSkins();
+}
+$('skBack').onclick = () => closeSub();
+$('pSkins').onclick = () => openSub('skins'); $('mSkins').onclick = () => openSub('skins');
 $('sens').oninput = (e) => { settings.sens = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('fov').oninput = (e) => { settings.fov = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('vol').oninput = (e) => { settings.vol = +e.target.value; if (master) master.gain.value = settings.vol; syncSettingsUI(); saveSettings(); };
@@ -637,23 +740,50 @@ function playerFire() {
   }
   const am = player.ammo[id]; if (am.mag <= 0) { SND.empty(); player.nextFire = now + 0.25; reload(player); return; }
   am.mag--; player.nextFire = now + w.rate; player.shots++;
-  const speed = Math.hypot(player.vel.x, player.vel.z), air = !player.onGround;
-  let spread = w.spread + (speed > 2.6 ? w.run * (speed / 6) : 0) + (air ? 0.12 : 0) + Math.min(player.shots - 1, 10) * 0.0035 * w.kick;
-  if (player.ducked) spread *= 0.75; if (id === 'awp' && !scoped) spread += 0.08; if (id === 'awp' && scoped) spread = speed > 1 ? 0.05 : 0.0;
-  shootRay(player, eye(player), dirOf(player.yaw + recoilYaw, player.pitch + recoilPitch), spread, id);
-  const n = player.shots; recoilPitch += 0.012 * w.kick * (n < 9 ? 1 : 0.3); recoilYaw += (n > 6 ? Math.sin(n * 0.7) * 0.012 : 0) * w.kick;
+  // spread uses the heat from earlier shots (first shot is accurate when standing still)
+  const spread = weaponSpread(player, id, scoped);
+  shootRay(player, eye(player), dirOf(player.yaw + recoilYaw, player.pitch + recoilPitch), spread, id, ART.muzzleWorld());
+  const rp = recoilStep(w, Math.floor(player.heat || 0) + 1); recoilPitch += rp[0]; recoilYaw += rp[1];
+  player.heat = (player.heat || 0) + 1; player.lastShot = now;
   SND.shot(w); vmKick = 1; ART.vmFire(id); makeNoise(player, 45);
   if (id === 'awp' && scoped) setTimeout(() => scoped && toggleScope(), 150);
   updateHUD();
 }
-function shootRay(shooter, o, d, spread, id) {
-  const w = W[id];
-  d.x += (Math.random() - 0.5) * 2 * spread; d.y += (Math.random() - 0.5) * 2 * spread; d.z += (Math.random() - 0.5) * 2 * spread; d.normalize();
-  const wall = traceSolid(o, d, 150), kind = hitKind, n = hitN.clone(), h = hitActor(o, d, wall, shooter);
-  const end = o.clone().add(d.clone().multiplyScalar(h ? h.t : wall));
-  ART.tracer(shooter.isPlayer ? ART.muzzleWorld() : o.clone().add(new THREE.Vector3(0, -0.12, 0)), end, shooter.isPlayer);
-  if (h) { ART.blood(end, d); if (h.a.team !== shooter.team) damage(h.a, w.dmg * (h.t > 40 ? 0.85 : 1), w.pen, h.head, shooter, id); }
-  else if (kind !== 'none') ART.impact(end, n, kind);
+// recoil + spray heat recover once the shooter pauses (tap / burst firing resets the pattern)
+function coolWeapon(a, dt) {
+  const w = W[wpn(a)]; if (!a.heat && !(a.isPlayer && (recoilPitch || recoilYaw))) return;
+  const rec = (w && w.recover) || 6, wait = Math.max(0.12, ((w && w.rate) || 0.1) * 1.4);
+  if (now - (a.lastShot || -9) < wait) return;
+  a.heat = Math.max(0, (a.heat || 0) - dt * rec * 1.6);
+  if (a.isPlayer) { const k = Math.exp(-dt * rec); recoilPitch *= k; recoilYaw *= k; if (Math.abs(recoilPitch) < 1e-4) recoilPitch = 0; if (Math.abs(recoilYaw) < 1e-4) recoilYaw = 0; }
+}
+const _cu = new THREE.Vector3(), _cv = new THREE.Vector3();
+// random direction inside a cone of half-angle ~s around d (uniform over the disk)
+function coneDir(d, s) {
+  if (!(s > 0)) return d.clone();
+  const r = s * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+  _cu.set(0, 1, 0); if (Math.abs(d.y) > 0.95) _cu.set(1, 0, 0);
+  _cu.cross(d).normalize(); _cv.crossVectors(d, _cu);
+  return d.clone().addScaledVector(_cu, Math.cos(a) * r).addScaledVector(_cv, Math.sin(a) * r).normalize();
+}
+// bots: cap the share of hits that land on the head (difficulty setting)
+function botHeadOk(a) { const D = DIFF[diff]; if (((a.hsN || 0) + 1) / ((a.hitN || 0) + 5) > D.hsCap) return false; a.hsN = (a.hsN || 0) + 1; return true; }
+function shootRay(shooter, o, dir, spread, id, muzzle) {
+  const w = W[id], n = w.pellets || 1; let fx = 0;
+  for (let i = 0; i < n; i++) {
+    const d = coneDir(dir, n > 1 ? spread + w.pelletSpread : spread);
+    const wall = traceSolid(o, d, 150), kind = hitKind, nrm = hitN.clone(), h = hitActor(o, d, wall, shooter);
+    const end = o.clone().addScaledVector(d, h ? h.t : wall);
+    if (i < 3) ART.tracer(muzzle || o.clone().add(new THREE.Vector3(0, -0.12, 0)), end, shooter.isPlayer);
+    if (h) {
+      if (fx++ < 2) ART.blood(end, d);
+      if (h.a.team !== shooter.team) {
+        let head = h.head; if (head && !shooter.isPlayer) head = botHeadOk(shooter);
+        if (!shooter.isPlayer) shooter.hitN = (shooter.hitN || 0) + 1;
+        damage(h.a, dmgAt(w, h.t), w.pen, head, shooter, id);
+      }
+    } else if (kind !== 'none' && (n === 1 || i % 3 === 0)) ART.impact(end, nrm, kind);
+  }
 }
 // grenades
 const nades = [];
@@ -682,12 +812,20 @@ function updateNades(dt) {
 let shake = 0;
 
 // ------------------------------------------------------------ bots
+// v1.2 bot skill. react: [min,max] s before the first shot after spotting a target. err0 -> errMin: aim error (rad, gaussian sigma)
+// that tightens over `track` s of continuous tracking; lin: floor on that error in meters at the target (x2.5 on first sight,
+// so close-range sprays aren't laser beams). moveErr: error multiplier when the bot itself is moving.
+// hsAim: share of shots aimed at the head; hsCap: max share of hits allowed to be headshots. turn: aim smoothing rate,
+// maxTurn: rad/s cap (no instant flicks). unc: share of the spray climb the bot fails to pull down. fireCone: max aim offset (rad) to shoot.
+// Hard is tuned to roughly match v1.1's default bots.
 const DIFF = [
-  { react: 0.75, acc: 0.25, hs: 0.05, turn: 6 },
-  { react: 0.45, acc: 0.4, hs: 0.12, turn: 9 },
-  { react: 0.3, acc: 0.55, hs: 0.25, turn: 13 },
-  { react: 0.18, acc: 0.7, hs: 0.4, turn: 18 }];
-const isAuto = (id) => W[id] && W[id].slot === 1 && id !== 'awp';
+  { name: 'Easy',   react: [0.45, 0.7],  err0: 0.042, errMin: 0.016, lin: 0.75, track: 0.9, moveErr: 1.9,  hsAim: 0.04, hsCap: 0.12, turn: 5,  maxTurn: 3.5, unc: 0.3,  fireCone: 0.1,  hitReact: 0.35 },
+  { name: 'Normal', react: [0.25, 0.45], err0: 0.034, errMin: 0.013, lin: 0.65, track: 0.6, moveErr: 1.6,  hsAim: 0.1,  hsCap: 0.2,  turn: 7,  maxTurn: 5,   unc: 0.3,  fireCone: 0.12, hitReact: 0.25 },
+  { name: 'Hard',   react: [0.21, 0.39], err0: 0.024, errMin: 0.009, lin: 0.5,  track: 0.3, moveErr: 1.25, hsAim: 0.2,  hsCap: 0.35, turn: 13, maxTurn: 14,  unc: 0.25, fireCone: 0.25, hitReact: 0.15 }];
+const isAuto = (id) => W[id] && W[id].slot === 1 && !W[id].semi;
+const randn = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
+// smoothed turn with a hard angular-speed cap; returns the remaining yaw error
+function turnCapped(a, yaw, rate, maxRate, dt) { const dy = wrapA(yaw - a.yaw); const st = Math.max(-maxRate * dt, Math.min(maxRate * dt, dy * Math.min(1, dt * rate))); a.yaw = wrapA(a.yaw + st); return wrapA(yaw - a.yaw); }
 const ZERO = new THREE.Vector3();
 function turnTo(a, yaw, rate, dt) { const dy = wrapA(yaw - a.yaw); a.yaw += dy * Math.min(1, dt * rate); return dy; }
 function botStand(a, dt, crouch) { a.crouch = !!crouch; setDuck(a, a.crouch); moveActor(a, ZERO, 0, dt, false); }
@@ -716,13 +854,17 @@ function botThink(a, dt) {
       if ((facing > 0.2 || dist < 6 || a.target === e) && los(eye(a), eye(e)) && dist < bd) { best = e; bd = dist; }
     }
     if (best && best !== a.target) {
-      a.react = D.react * (0.7 + Math.random() * 0.6);
+      // reaction delay after first spotting; re-spotting the same enemy within a second is quicker and keeps some tracking
+      const quick = best === a.lastTarget && now - (a.lostT || -9) < 1;
+      a.react = (D.react[0] + Math.random() * (D.react[1] - D.react[0])) * (quick ? 0.5 : 1);
+      a.trackT = quick ? D.track * 0.4 : 0;
       const dist = bd, wid = wpn(a);
       // engagement plan for this target
       a.fightCrouch = (a.mode === 'hold' && a.crouch) || (dist > 14 && isAuto(wid) && Math.random() < 0.3 + 0.15 * diff);
-      a.tap = diff >= 2 && dist > 28 && isAuto(wid) && Math.random() < (diff === 3 ? 0.8 : 0.5);
+      a.tap = diff >= 2 && dist > 28 && isAuto(wid) && Math.random() < 0.6;
       a.burst = 0; a.pauseT = 0; a.strafeT = 0; a.strafeDir = Math.random() < 0.5 ? 1 : -1;
     }
+    if (!best && a.target) { a.lastTarget = a.target; a.lostT = now; }
     a.target = best; if (best) { a.seenT = now; a.alertPos = best.pos.clone(); a.alertT = now; }
   }
   const wid = wpn(a), w = W[wid];
@@ -770,8 +912,8 @@ function botThink(a, dt) {
     }
     if (goal) {
       a.goal = goal; a.path = bfs(cx, cz, goal[0], goal[1]) || [];
-      // expert bots sometimes bunny hop on long rotations
-      a.bhop = diff === 3 && a.path.length >= 9 && Math.random() < 0.45;
+      // hard bots sometimes bunny hop on long rotations
+      a.bhop = diff === 2 && a.path.length >= 9 && Math.random() < 0.3;
     }
   }
   // ---- movement mode: rush (run, loud) or stealth (shift-walk, silent)
@@ -830,9 +972,12 @@ function botPeek(a, dt) {
 function botFight(a, dt, D, wid, w) {
   const e = a.target, to = e.pos.clone().sub(a.pos), dist = to.length();
   a.peek = null; a.bhop = false; a.mode = 'fight'; a.holdT = Math.max(a.holdT || 0, 0);
-  const dy = turnTo(a, Math.atan2(-to.x, -to.z), D.turn, dt);
-  a.pitch = Math.atan2(eye(e).y - 0.3 - eye(a).y, dist);
-  a.react -= dt; a.pauseT -= dt;
+  const wantYaw = Math.atan2(-to.x, -to.z);
+  const dy = turnCapped(a, wantYaw, D.turn, D.maxTurn, dt);
+  const chestP = eye(e); chestP.y -= 0.42;
+  const wantPitch = Math.atan2(chestP.y - eye(a).y, Math.hypot(to.x, to.z));
+  a.pitch += (wantPitch - a.pitch) * Math.min(1, dt * D.turn);
+  a.react -= dt; a.pauseT -= dt; a.trackT = (a.trackT || 0) + dt;
   const am = a.ammo[wid];
   if (am && am.mag <= 0) reload(a);
   const mySpeed = Math.hypot(a.vel.x, a.vel.z);
@@ -840,34 +985,33 @@ function botFight(a, dt, D, wid, w) {
   let wish = ZERO, ws = 0;
   const reloading = a.reloadT > 0;
   if (diff === 0) { wish = to.clone().setY(0).normalize(); ws = botSpeed(a) * 0.6; a.crouch = false; } // easy: run and gun
-  else if (diff >= 2 && (a.pauseT > 0 || reloading) && a.strafeT > 0) { // hard+: strafe between bursts (peek-like jiggle)
+  else if (diff >= 2 && (a.pauseT > 0 || reloading) && a.strafeT > 0) { // hard: strafe between bursts (peek-like jiggle)
     a.strafeT -= dt; wish = dirOf(a.yaw - Math.PI / 2, 0).multiplyScalar(a.strafeDir); ws = (W[wid].speed || 5.5) * 0.97; a.crouch = false;
   } else { a.crouch = !!a.fightCrouch && !reloading; } // normal+: stop to shoot, crouch for long sprays/held angles
   setDuck(a, a.crouch);
   moveActor(a, wish, ws, dt, false);
   const stopped = diff === 0 || mySpeed < 2.4;
-  if (a.react <= 0 && Math.abs(dy) < 0.25 && now >= a.nextFire && !reloading && am && am.mag > 0 && a.pauseT <= 0 && stopped) {
+  if (a.react <= 0 && Math.abs(dy) < D.fireCone && now >= a.nextFire && !reloading && am && am.mag > 0 && a.pauseT <= 0 && stopped && W[wid].mag) {
     am.mag--; a.nextFire = now + w.rate * (wid === 'awp' ? 1.3 : 1.15); a.shots++; a.burst++;
-    const moving = Math.hypot(e.vel.x, e.vel.z) > 2.5;
-    let p = D.acc * (1 - Math.min(dist, 70) / 110) * (moving ? 0.75 : 1) * (e.ducked ? 0.85 : 1) * (a.shots > 5 ? 0.7 : 1);
-    if (mySpeed > 2.4) p *= 0.5;
-    if (a.ducked) p *= 1.15; // crouched spray has less spread
-    if (a.tap) p *= 1.25;
-    if (wid === 'awp') p = D.acc + 0.25;
-    p = Math.min(0.95, p);
-    const o = eye(a), hitP = eye(e).add(new THREE.Vector3(0, -0.4, 0));
-    const hit = Math.random() < p;
-    const endP = hit ? hitP : hitP.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.3), (Math.random() - 0.5) * 2));
+    // aim error: wide on first sight, tightening over D.track seconds of tracking; worse while moving / vs moving targets
+    const k = Math.min(1, a.trackT / D.track);
+    let err = Math.max(D.errMin + (D.err0 - D.errMin) * (1 - k), D.lin * (1 + (1 - k) * 1.5) / Math.max(1, dist));
+    if (mySpeed > 2.4) err *= D.moveErr;
+    if (Math.hypot(e.vel.x, e.vel.z) > 2.5) err *= 1.25;
+    if (!e.onGround) err *= 1.2;
+    const head = Math.random() < D.hsAim;
+    const o = eye(a), aimP = eye(e); aimP.y += head ? 0.03 : -0.42;
+    const base = aimP.clone().sub(o).normalize();
+    const by = Math.atan2(-base.x, -base.z), bp = Math.asin(Math.max(-1, Math.min(1, base.y)));
+    // the shot goes where the bot is actually facing (turn lag), plus aim error and the spray climb it doesn't pull down
+    const d = dirOf(by - dy + randn() * err, bp + randn() * err * 0.7 + recoilClimb(w, a.heat || 0) * D.unc);
     const muzzle = ART.botMuzzle(a.mesh) || o.clone().add(dirOf(a.yaw, 0).multiplyScalar(0.6));
     const vol = Math.max(0.08, 1 - a.pos.distanceTo(player.pos) / 70); SND.shot(w, vol);
-    if (hit) { ART.tracer(muzzle, hitP, false); ART.blood(hitP, to.clone().normalize()); damage(e, w.dmg, w.pen, Math.random() < D.hs, a, wid); }
-    else {
-      const dd = endP.clone().sub(o); const L = dd.length() * 1.6; dd.normalize(); const t = traceSolid(o, dd, L);
-      const ip = o.clone().addScaledVector(dd, t); ART.tracer(muzzle, ip, false); if (hitKind !== 'none') ART.impact(ip, hitN.clone(), hitKind);
-    }
+    shootRay(a, o, d, weaponSpread(a, wid, true), wid, muzzle);
+    a.heat = (a.heat || 0) + 1; a.lastShot = now;
     makeNoise(a, 45);
-    // burst control: taps at range on hard/expert, bursts otherwise
-    const burstLen = a.tap ? (diff === 3 && Math.random() < 0.4 ? 2 : 1) : dist > 20 ? 3 + Math.floor(Math.random() * 3) : 6 + Math.floor(Math.random() * 6);
+    // burst control: taps at range on hard, bursts otherwise
+    const burstLen = a.tap ? (Math.random() < 0.4 ? 2 : 1) : dist > 20 ? 3 + Math.floor(Math.random() * 3) : 6 + Math.floor(Math.random() * 6);
     if (wid !== 'awp' && W[wid].slot === 1 && a.burst >= burstLen) {
       a.burst = 0; a.pauseT = a.tap ? 0.3 + Math.random() * 0.2 : 0.25 + Math.random() * 0.2; a.shots = 0;
       if (diff >= 2 && !a.fightCrouch) { a.strafeT = 0.32; a.strafeDir = -a.strafeDir; }
@@ -921,6 +1065,7 @@ ART.drawHudIcon($('icoHp'), 'health'); ART.drawHudIcon($('icoAr'), 'armor'); ART
 
 // ------------------------------------------------------------ main loop
 let now = 0, last = performance.now(), fpsAcc = 0, fpsN = 0, fpsVal = 0, realT = 0;
+let physAcc = 0, takeoffUps = 0, airTipShown = false; const prevPos = new THREE.Vector3();
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); ART.resize(w, h); }
 addEventListener('resize', resize); resize();
 // CS-style horizontal FOV (defined at 4:3) -> vertical FOV
@@ -928,7 +1073,8 @@ const vfov = (h) => 2 * Math.atan(Math.tan(h * Math.PI / 360) * 0.75) * 180 / Ma
 window.__hgb = { get state() { return state; }, get player() { return player; }, get actors() { return actors; }, get fps() { return fpsVal; }, get now() { return now; }, get paused() { return paused; }, get pr() { return curPR; },
   // test hook: advance the simulation by `sec` seconds at a fixed 50 ms step without rendering
   unpause() { paused = false; $('pause').style.display = 'none'; },
-  sim(sec) { if (paused) { paused = false; $('pause').style.display = 'none'; } simMode = true; try { for (let i = 0; i < Math.round(sec / 0.05); i++) frame(0, 0.05); } finally { simMode = false; last = performance.now(); } }, get realT() { return realT; }, settings, pmove, world, get bomb() { return bomb; }, give(id) { giveWeapon(player, id); if (W[id].slot === 1) player.cur = 'primary'; ART.vmDraw(); }, setCur(c) { switchTo(c); } };
+  sim(sec) { if (paused) { paused = false; $('pause').style.display = 'none'; } simMode = true; try { for (let i = 0; i < Math.round(sec / 0.05); i++) frame(0, 0.05); } finally { simMode = false; last = performance.now(); } }, get realT() { return realT; }, settings, pmove, world, get bomb() { return bomb; }, give(id) { giveWeapon(player, id); if (W[id].slot === 1) player.cur = 'primary'; ART.vmDraw(); }, setCur(c) { switchTo(c); },
+  W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION };
 function loop(t) {
   requestAnimationFrame(loop);
   try { frame(t); } catch (e) { const m = String(e && e.stack || e); if (m !== lastErr) { lastErr = m; console.error(e); } }
@@ -947,7 +1093,7 @@ function frame(t, simDt) {
   if (paused) { ART.render(vmVisible(), false); return; }
   now += dt;
   // state machine
-  if (state === 'freeze') { stateT -= dt; if (stateT <= 0) { state = 'live'; center('Go go go!', ''); } }
+  if (state === 'freeze') { stateT -= dt; if (stateT <= 0) { state = 'live'; center('Go go go!', ''); if (!airTipShown && player.alive) { airTipShown = true; hint('Air strafe: jump, release W, hold A/D and turn your mouse the same way', 7); } } }
   else if (state === 'live') {
     roundTime -= dt;
     const alive = (tm) => actors.some((a) => a.alive && a.team === tm);
@@ -982,17 +1128,23 @@ function frame(t, simDt) {
       if (keys.Space && (settings.autobhop || spaceArmed)) jump = true;
       if (now < jumpBuf) jump = true;
     }
-    const res = moveActor(player, wish, wish.lengthSq() ? max : 0, dt, jump);
-    if (res.jumped) { spaceArmed = false; jumpBuf = -1; }
-    landedNow = res.landed;
+    // fixed-tick movement (frame-rate independent air strafing); the camera interpolates between ticks
+    physAcc = Math.min(physAcc + dt, 0.1);
+    const ws = wish.lengthSq() ? max : 0;
+    while (physAcc >= TICK) {
+      physAcc -= TICK; prevPos.copy(player.pos);
+      const res = moveActor(player, wish, ws, TICK, jump);
+      if (res.jumped) { spaceArmed = false; jumpBuf = -1; jump = !frozen && keys.Space && settings.autobhop; takeoffUps = Math.hypot(player.vel.x, player.vel.z) / U; }
+      if (res.landed) landedNow = true;
+    }
     const onG = player.onGround;
     // footsteps (walking with Shift and crouching are silent)
     const sp = Math.hypot(player.vel.x, player.vel.z); player.stepT -= dt;
     if (onG && sp > 3.2 && !walking && !player.ducked && player.stepT <= 0) { player.stepT = 0.36; SND.step(0.18); makeNoise(player, 22); }
     if (landedNow && !walking) { SND.land(0.2); makeNoise(player, 16); }
-    if (mouseDown && !frozen && $('buy').style.display !== 'block') { const id = wpn(player); if (id === 'awp' || id === 'deagle' || id === 'he' || id === 'usp' || id === 'glock') { playerFire(); mouseDown = false; } else playerFire(); }
+    if (mouseDown && !frozen && $('buy').style.display !== 'block') { const id = wpn(player); if (id === 'he' || (W[id] && W[id].semi)) { playerFire(); mouseDown = false; } else playerFire(); }
     if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { const id = wpn(player), am = player.ammo[id], need = W[id].mag - am.mag, take = Math.min(need, am.res); am.mag += take; am.res -= take; updateHUD(); } }
-    recoilPitch *= Math.pow(0.02, dt * (mouseDown ? 0.4 : 3)); recoilYaw *= Math.pow(0.02, dt * (mouseDown ? 0.4 : 3));
+    coolWeapon(player, dt);
     // bomb interactions
     let prog = 0;
     if (player.team === 'T') {
@@ -1015,6 +1167,7 @@ function frame(t, simDt) {
     if (!a.alive) { a.deadT += dt; ART.poseBot(a.mesh, a, dt); continue; }
     if (frozen) botStand(a, dt, false);
     else botThink(a, dt);
+    coolWeapon(a, dt);
     if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) { const id = wpn(a), am = a.ammo[id], take = Math.min(W[id].mag - am.mag, am.res); am.mag += take; am.res -= take; } }
     // footsteps only while running (stealth/walking bots are silent)
     const sp = Math.hypot(a.vel.x, a.vel.z);
@@ -1027,7 +1180,9 @@ function frame(t, simDt) {
   // camera
   let viewer = player;
   if (!player.alive) { const mates = actors.filter((a) => a.alive && a.team === player.team); if (mates.length) viewer = mates[spectIdx % mates.length]; }
-  const e = eye(viewer); camera.position.copy(e);
+  const e = eye(viewer);
+  if (viewer === player && player.alive) e.set(prevPos.x + (player.pos.x - prevPos.x) * (physAcc / TICK), e.y - player.pos.y + prevPos.y + (player.pos.y - prevPos.y) * (physAcc / TICK), prevPos.z + (player.pos.z - prevPos.z) * (physAcc / TICK));
+  camera.position.copy(e);
   if (shake > 0) { shake -= dt; camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; }
   camera.rotation.set(viewer.pitch + (viewer === player ? recoilPitch * 0.5 : 0), viewer.yaw + (viewer === player ? recoilYaw * 0.5 : 0), 0);
   const wantFov = scoped ? 20 : vfov(settings.fov); if (Math.abs(camera.fov - wantFov) > 0.01) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
@@ -1040,7 +1195,12 @@ function frame(t, simDt) {
   if (vmOn) ART.vmUpdate(dt, { id: wpn(player), team: player.team, speed: spd, onGround: player.onGround, kick: vmKick, swayX, swayY, reload: player.reloadT > 0 ? 1 - player.reloadT / (W[wpn(player)].reload || 1) : -1, inspect: inspectT, time: now, landed: landedNow, ducked: player.ducked });
 
   // speedometer (horizontal speed in Source units/s)
-  if (settings.speedo && player.alive && viewer === player) { const ups = Math.round(spd / U); const el = $('speedo'); el.style.display = 'block'; el.textContent = ups + ' u/s'; el.style.color = ups > 300 ? '#ff9a3c' : ups > 255 ? '#7dff7d' : '#ffffff'; }
+  if (settings.speedo && player.alive && viewer === player) {
+    const ups = Math.round(spd / U), el = $('speedo'), gain = player.onGround ? 0 : Math.round(ups - takeoffUps);
+    el.style.display = 'block'; el.style.color = ups > 300 ? '#ff9a3c' : ups > 255 ? '#7dff7d' : '#ffffff';
+    const txt = ups + ' u/s' + (gain ? (gain > 0 ? ' +' : ' ') + gain : '');
+    if (el.textContent !== txt) el.innerHTML = ups + ' u/s' + (gain ? `<small style="color:${gain > 0 ? '#7dff7d' : '#ff7d7d'}">${gain > 0 ? '+' : ''}${gain}</small>` : '');
+  }
   else $('speedo').style.display = 'none';
 
   // HUD ticks
@@ -1068,7 +1228,8 @@ requestAnimationFrame(loop);
 
 // ------------------------------------------------------------ menu
 document.querySelectorAll('[data-team]').forEach((b) => (b.onclick = () => { document.querySelectorAll('[data-team]').forEach((x) => x.classList.remove('on')); b.classList.add('on'); myTeam = b.dataset.team; }));
-document.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { document.querySelectorAll('[data-diff]').forEach((x) => x.classList.remove('on')); b.classList.add('on'); diff = +b.dataset.diff; }));
+document.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => setDiff(+b.dataset.diff)));
+syncSettingsUI();
 $('play').onclick = () => {
   audio(); $('menu').style.display = 'none'; document.body.classList.remove('inmenu'); closeSub(true);
   myTeam = document.querySelector('[data-team].on').dataset.team; setupMatch(); feedItems = []; $('feed').innerHTML = '';
