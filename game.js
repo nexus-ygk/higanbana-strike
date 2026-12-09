@@ -13,17 +13,18 @@ if (!THREE || !hasGL || !window.HGBArt) {
   document.body.appendChild(m);
   return;
 }
-const VERSION = 'v1.2';
+const VERSION = 'v1.3';
 
 // ------------------------------------------------------------ settings (storage may be blocked in a sandboxed iframe)
-// v1.2 key; v1.1 settings are still read (and migrated on the next save) so nothing is lost
-const SKEY = 'hgb_strike_settings_v12', SKEY_OLD = 'hgb_strike_settings_v11';
-const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1 };
+// v1.3 key (adds the map choice); v1.2 and v1.1 settings are still read (and migrated on the next save) so nothing is lost
+const SKEY = 'hgb_strike_settings_v13', SKEY_OLDS = ['hgb_strike_settings_v12', 'hgb_strike_settings_v11'];
+const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1, map: 'higanbana' };
 try {
-  const ls = window.localStorage, s = JSON.parse(ls.getItem(SKEY) || ls.getItem(SKEY_OLD) || '{}');
+  const ls = window.localStorage, s = JSON.parse(ls.getItem(SKEY) || SKEY_OLDS.map((k) => ls.getItem(k)).find((v) => v) || '{}');
   if (s && typeof s === 'object') for (const k in settings) if (typeof s[k] === typeof settings[k]) settings[k] = s[k];
 } catch (e) { /* no storage */ }
 settings.diff = Math.max(0, Math.min(2, Math.round(+settings.diff || 0)));
+if (!window.HGBMaps || !window.HGBMaps.list[settings.map]) settings.map = 'higanbana';
 function saveSettings() { try { window.localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* no storage */ } }
 // equipped weapon finishes { weaponId: skinId }
 const SKINS_KEY = 'hgb_strike_skins_v12';
@@ -83,6 +84,7 @@ const css = `
 #menu .grp{margin:5px 0;display:flex;gap:2px;align-items:center;flex-wrap:wrap}#menu label{color:#ffb000;width:70px;font-size:13px}
 #menu #play{margin-top:16px;font-size:22px;min-width:250px;min-height:54px;letter-spacing:4px}
 #menu .sub2{display:flex;gap:2px}
+#menu .difftip{color:#b89a6a;font-size:12px;margin:2px 0 4px 72px;min-height:15px}
 @media (max-height:640px){#menu h1{font-size:40px}#menu h1 b{font-size:54px}#menu .tag{margin:6px 0 12px}#menu button{min-height:34px;padding:6px 14px}#menu #play{min-height:42px;margin-top:8px}.panel{max-height:94vh;overflow:auto}}
 #ver{position:absolute;left:7vw;bottom:22px;color:#b89a6a;font-size:13px;letter-spacing:2px}
 #hint{left:50%;bottom:96px;transform:translateX(-50%);font-size:13px;color:#fff;opacity:.9;text-align:center}
@@ -153,7 +155,7 @@ document.body.insertAdjacentHTML('beforeend', `
  <tr><td>Esc</td><td>Pause</td></tr>
  <tr><td>Arrow keys</td><td>Look, when the mouse can't be captured (or hold right-click and drag)</td></tr>
  </table>
- <div class="tips">Bhop tips: hold Space or scroll the wheel to jump on landing. Air strafe: in the air, release W, hold A or D and turn the mouse the same way (A + mouse left, D + mouse right). Holding W in the air gains nothing.<br>Shooting: stand still or crouch for accuracy. Running, and especially jumping, throws shots wide; SMGs and pistols forgive moving the most.</div>
+ <div class="tips">Bhop tips: hold Space or scroll the wheel to jump on landing. Air strafe: in the air, release W, hold A or D and turn the mouse the same way (A + mouse left, D + mouse right). Holding W in the air gains nothing. Air acceleration is bhop-server style (sv_airaccelerate 100): flick the mouse with A/D held to turn hard in the air, even a full 180° in one or two jumps.<br>Shooting: stand still or crouch for accuracy. Running, and especially jumping, throws shots wide; SMGs and pistols forgive moving the most.</div>
  <button class="pbtn" id="ctlBack">Back</button>
 </div>
 <div id="skins" class="panel"><h2>SKINS · INVENTORY</h2>
@@ -162,9 +164,11 @@ document.body.insertAdjacentHTML('beforeend', `
 </div>
 <div id="menu">
  <canvas id="lilyart" width="900" height="1000"></canvas>
- <h1>HIGANBANA <b>STRIKE</b></h1><div class="tag">❀ de_higanbana · 5v5 bomb defusal ❀</div>
+ <h1>HIGANBANA <b>STRIKE</b></h1><div class="tag" id="maptag">❀ de_higanbana · 5v5 bomb defusal ❀</div>
+ <div class="grp"><label>Map</label>${(window.HGBMaps ? window.HGBMaps.order : ['higanbana']).map((id) => `<button data-map="${id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join('')}</div>
  <div class="grp"><label>Team</label><button data-team="T" class="on">Terrorists</button><button data-team="CT">Counter-Terrorists</button></div>
  <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1">Normal</button><button data-diff="2">Hard</button></div>
+ <div class="difftip" id="difftip"></div>
  <button id="play">PLAY</button>
  <div class="sub2"><button id="mSkins">Skins</button><button id="mSettings">Settings</button><button id="mControls">Controls</button></div>
  <div id="ver">${VERSION}</div>
@@ -244,26 +248,28 @@ const BUY = [
 ];
 
 // ------------------------------------------------------------ map
-const GW = 36, GH = 30, S = 3; // grid cells, cell size meters
+const S = 3; // cell size meters
 const WALL = 1, CRATE = 2, FLOOR = 0, CRATE_H = 1.2, WALL_H = 5;
-const grid = new Uint8Array(GW * GH).fill(WALL);
+// v1.3: several maps. The grid is sized for the largest map; GW/GH are the current map's size.
+const MAPS = window.HGBMaps;
+const MAXW = 48, MAXH = 40;
+let GW = 36, GH = 30, curMap = null;
+const grid = new Uint8Array(MAXW * MAXH).fill(WALL);
 const G = (x, z) => (x < 0 || z < 0 || x >= GW || z >= GH) ? WALL : grid[z * GW + x];
 const carve = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) grid[z * GW + x] = FLOOR; };
-carve(14, 1, 21, 5);   // CT spawn
-carve(24, 1, 34, 7);   // A site
-carve(1, 1, 10, 7);    // B site
-carve(21, 3, 24, 4);   // CT -> A
-carve(10, 3, 14, 4);   // CT -> B
-carve(16, 5, 19, 21);  // mid
-carve(19, 11, 26, 12); carve(25, 7, 26, 11); // catwalk / short
-carve(30, 8, 33, 21); carve(24, 20, 33, 22); // long A
-carve(12, 22, 24, 28); // T spawn
-carve(2, 8, 5, 18); carve(2, 17, 13, 19); carve(12, 19, 14, 22); // B tunnels
-grid[21 * GW + 27] = WALL; grid[22 * GW + 27] = WALL; grid[13 * GW + 16] = WALL; grid[13 * GW + 19] = WALL;
-for (const [x, z] of [[28, 3], [29, 3], [31, 5], [33, 2], [4, 3], [5, 3], [7, 5], [8, 2], [17, 12], [15, 25], [21, 26], [17, 2], [32, 14], [3, 12]]) grid[z * GW + x] = CRATE;
-const SITES = { A: { x0: 27, z0: 1, x1: 34, z1: 6 }, B: { x0: 1, z0: 1, x1: 9, z1: 6 } };
+const SITES = {}, SPAWN = {};
+let MAPDEF = null;
+// fills the collision grid from a map definition (the art is built separately by ART.setMap)
+function loadMapGrid(M) {
+  MAPDEF = M; GW = M.gw; GH = M.gh; grid.fill(WALL);
+  for (const r of M.carve) carve(r[0], r[1], r[2], r[3]);
+  for (const [x, z] of M.walls || []) grid[z * GW + x] = WALL;
+  for (const [x, z] of M.crates || []) grid[z * GW + x] = CRATE;
+  for (const k in SITES) delete SITES[k]; Object.assign(SITES, { A: Object.assign({}, M.sites.A), B: Object.assign({}, M.sites.B) });
+  SPAWN.T = Object.assign({}, M.spawn.T); SPAWN.CT = Object.assign({}, M.spawn.CT);
+  props.length = 0; propCells.clear();
+}
 const inSite = (p) => { const cx = Math.floor(p.x / S), cz = Math.floor(p.z / S); for (const k in SITES) { const s = SITES[k]; if (cx >= s.x0 && cx <= s.x1 && cz >= s.z0 && cz <= s.z1) return k; } return null; };
-const SPAWN = { T: { x0: 14, z0: 25, x1: 23, z1: 27 }, CT: { x0: 15, z0: 2, x1: 20, z1: 4 } };
 const siteCenter = (k) => new THREE.Vector3((SITES[k].x0 + SITES[k].x1 + 1) / 2 * S, 0, (SITES[k].z0 + SITES[k].z1 + 1) / 2 * S);
 const cellC = (cx, cz) => new THREE.Vector3(cx * S + S / 2, 0, cz * S + S / 2);
 const walk = (x, z) => G(x, z) === FLOOR;
@@ -323,7 +329,7 @@ const U = 0.0254;
 const GRAV = 800 * U;             // sv_gravity 800
 const JUMP_V = 301.993 * U;       // CS:S jump impulse
 const FRICTION = 4.8, STOPSPEED = 75 * U, ACCEL = 5.5;
-const AIR_ACCEL = 12;             // sv_airaccelerate 12
+const AIR_ACCEL = 100;            // v1.3: sv_airaccelerate 100 (bhop-server feel; v1.2 used 12). Air wishspeed stays capped at 30 u/s
 const AIR_CAP = 30 * U;           // air wishspeed cap (30 u/s)
 const STEP = 0.45, RAD = 0.38, STAND_EYE = 1.62, DUCK_EYE = 1.15, DUCK_LIFT = 0.3;
 function physAccel(v, wish, wishspeed, accel, dt) {
@@ -408,7 +414,17 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(74, 1, 0.05, 600);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, GW, GH, S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W });
+const validMap = (id) => (MAPS && MAPS.list[id] ? id : 'higanbana');
+loadMapGrid(MAPS.get(validMap(settings.map)));
+const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, dims: () => ({ GW, GH }), S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W });
+// build (or rebuild) the selected map: collision grid + art; bots/actors are rebuilt by setupMatch
+function useMap(id) {
+  id = validMap(id); if (id === curMap) return;
+  loadMapGrid(MAPS.get(id)); ART.setMap(MAPDEF); curMap = id;
+  for (const n of nades) if (n.m) ART.removeObj(n.m); nades.length = 0;
+  if (bomb && bomb.mesh) bomb.mesh.visible = false;
+}
+ART.setMap(MAPDEF); curMap = MAPDEF.id;
 
 // ------------------------------------------------------------ actors
 const NAMES = { T: ['Vinny', 'Crusher', 'Ringo', 'Moe', 'Shank', 'Rock'], CT: ['Hank', 'Kurt', 'Wolf', 'Zach', 'Chet', 'Brett'] };
@@ -450,11 +466,29 @@ function swapSides() {
   myTeam = player.team; const t = score.T; score.T = score.CT; score.CT = t; lossStreak = { T: 0, CT: 0 };
   center('HALFTIME', 'Switching sides');
 }
-function lurkSpot(site) {
+function lurkSpot(site, from) {
   const s = SPAWN.T, c = randCell(SITES[site]);
-  const path = bfs(Math.floor((s.x0 + s.x1) / 2), Math.floor((s.z0 + s.z1) / 2), c[0], c[1]);
-  return path && path.length > 4 ? path[Math.floor(path.length * 0.72)] : c;
+  const path = from ? bfs(from[0], from[1], c[0], c[1]) : bfs(Math.floor((s.x0 + s.x1) / 2), Math.floor((s.z0 + s.z1) / 2), c[0], c[1]);
+  return path && path.length > 4 ? path[Math.floor(path.length * (0.55 + Math.random() * 0.3))] : c;
 }
+// ---- v1.3 random bots: no fixed spawn order, routes or hold spots
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
+// every walkable cell of a team's spawn area, shuffled, so each round hands out different spots
+function spawnCells(team) { const r = SPAWN[team], out = []; for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) if (walk(x, z)) out.push([x, z]); return shuffle(out); }
+// random waypoints (chokes / mid) a T bot passes on its way to `site`; sometimes none, sometimes two
+function tRoute(site) {
+  const wps = (MAPDEF.wp || []), mine = wps.filter((w) => w.side === site), mid = wps.filter((w) => w.side === 'M'), route = [];
+  const r = Math.random();
+  if (r < 0.2) return route;                                                  // straight there
+  if (r < 0.45 && mid.length) route.push(randCell(pick(mid).r));              // via mid
+  if (mine.length && Math.random() < 0.85) route.push(randCell(pick(mine).r)); // via one of the site's chokes
+  if (Math.random() < 0.2) { const any = pick(wps); if (any && (any.side === site || any.side === 'M')) route.splice(Math.floor(Math.random() * (route.length + 1)), 0, randCell(any.r)); } // random detour
+  return route;
+}
+function ctSpot(side) { const l = (MAPDEF.ctHold || []).filter((h) => h.side === side); return l.length ? randCell(pick(l).r) : side === 'M' ? randCell(SPAWN.CT) : randCell(SITES[side] || SITES.A); }
+const otherSite = (k) => (k === 'A' ? 'B' : 'A');
+let tFakeT = -1;
 function startRound() {
   roundNo++;
   const half = roundNo === 8; if (half) swapSides();
@@ -462,26 +496,38 @@ function startRound() {
   if (bomb && bomb.mesh) bomb.mesh.visible = false;
   bomb = { state: 'carried', carrier: null, pos: new THREE.Vector3(), timer: 0, mesh: bomb ? bomb.mesh : null, beepT: 0 };
   const ts = actors.filter((a) => a.team === 'T'); bomb.carrier = ts[Math.floor(Math.random() * ts.length)]; if (bomb.carrier === player) hint('You have the bomb: plant it at A or B (hold E)', 5);
-  const ctHold = ['A', 'A', 'B', 'B', 'M']; let hi = 0;
   const tBots = actors.filter((a) => a.team === 'T' && !a.isPlayer && a !== bomb.carrier);
-  const lurker = Math.random() < 0.7 && tBots.length ? tBots[Math.floor(Math.random() * tBots.length)] : null;
+  const lurker = Math.random() < 0.6 && tBots.length ? pick(tBots) : null;
+  // CT setup is random every round: one bot per site first (in random order), the rest anywhere (sites weighted over mid)
+  const ctBots = shuffle(actors.filter((a) => a.team === 'CT' && !a.isPlayer)), ctSides = shuffle(['A', 'B']);
+  ctBots.forEach((a, i) => (a.hold = i < 2 ? ctSides[i] : pick(['A', 'A', 'B', 'B', 'M'])));
+  // T style: full execute on the plan site, a split (each bot picks its own site), or default (spread out, then most go to the plan)
+  const tStyle = pick(['exec', 'exec', 'split', 'default']);
+  tFakeT = Math.random() < 0.18 ? 60 + Math.random() * 35 : -1; // sometimes fake: the team rotates to the other site mid-round
+  const cells = { T: spawnCells('T'), CT: spawnCells('CT') };
   ART.clearDecals();
-  for (const a of actors) {
+  for (const a of shuffle(actors.slice())) {
     if (!a.alive) { a.primary = null; a.secondary = a.team === 'T' ? 'glock' : 'usp'; a.armor = 0; a.helmet = false; a.kit = false; a.he = 0; giveWeapon(a, a.secondary); }
     a.alive = true; a.hp = 100; a.vel.set(0, 0, 0); a.shots = 0; a.heat = 0; a.trackT = 0; a.lastTarget = null; a.reloadT = 0; a.plantT = 0; a.defuseT = 0; a.target = null; a.deadT = 0;
     a.crouch = false; a.ducked = false; a.eyeH = STAND_EYE; a.onGround = true; a.alertPos = null; a.alertT = -99;
     for (const id in a.ammo) a.ammo[id] = { mag: W[id].mag, res: W[id].res };
-    const [cx, cz] = randCell(SPAWN[a.team]); a.pos.copy(cellC(cx, cz)).add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 0, (Math.random() - 0.5) * 1.5));
-    a.yaw = a.team === 'T' ? 0 : Math.PI; a.pitch = 0;
+    const sc = cells[a.team].pop() || randCell(SPAWN[a.team]); a.pos.copy(cellC(sc[0], sc[1])).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6));
+    a.pos.y = groundAt(a.pos.x, a.pos.z);
+    { const mc = cellC(GW / 2, GH / 2); a.yaw = yawTo(a.pos, mc) + (Math.random() - 0.5) * 1.2; } a.pitch = 0;
     if (a.isPlayer) { prevPos.copy(a.pos); physAcc = 0; recoilPitch = 0; recoilYaw = 0; }
     a.cur = a.primary ? 'primary' : 'secondary';
     if (!a.isPlayer) {
       ART.resetBot(a.mesh);
       botBuy(a);
       a.lurker = a === lurker;
-      a.hold = a.team === 'CT' ? (a === actors.find((x) => x.team === 'CT' && !x.isPlayer) ? 'M' : ctHold[hi++ % 4]) : a.lurker ? (tPlan === 'A' ? 'B' : 'A') : tPlan;
+      if (a.team === 'T') {
+        a.hold = a.lurker ? otherSite(tPlan) : tStyle === 'split' ? pick(['A', 'B']) : tStyle === 'default' && Math.random() < 0.35 ? otherSite(tPlan) : tPlan;
+        if (a === bomb.carrier) a.hold = tPlan;
+        a.route = tRoute(a.hold);
+      } else a.route = [];
       a.lurkCell = a.lurker ? lurkSpot(a.hold) : null;
-      a.path = null; a.goal = null; a.delay = Math.random() * 3; a.mode = 'rush'; a.holdT = 0; a.holdYaw = null; a.peek = null; a.peekCD = 3 + Math.random() * 6; a.bhop = false;
+      a.faked = false; a.reposition = false;
+      a.path = null; a.goal = null; a.delay = Math.random() * (a.team === 'T' ? 5 : 3); a.mode = 'rush'; a.holdT = 0; a.holdYaw = null; a.peek = null; a.peekCD = 3 + Math.random() * 6; a.bhop = false;
     }
   }
   updateHUD(); center(half ? 'HALFTIME · sides switched' : `Round ${roundNo}`, player.team === 'T' ? `Terrorists · press B to buy · bomb plan: ${tPlan}` : 'Counter-Terrorists · press B to buy · defend A and B');
@@ -525,12 +571,16 @@ function addFeed(killer, victim, wid, hs) {
   feedItems.unshift({ html, t: 6, me: killer.isPlayer || victim.isPlayer });
   feedItems = feedItems.slice(0, 5); renderFeed();
 }
+const BOT_DMG = 0.93;
 function damage(target, dmg, pen, head, attacker, wid) {
   if (!target.alive) return;
   const w = W[wid];
   let d = dmg * (head ? (w && w.hsMul) || 4 : 1);
   if (target.armor > 0 && (!head || target.helmet)) { const p = head && w && w.hpen != null ? w.hpen : pen; const absorbed = d * (1 - p); d -= absorbed; target.armor = Math.max(0, target.armor - absorbed / 2); }
-  target.hp -= Math.round(d);
+  // v1.3: bot weapons deal 7% less than the same weapon in the player's hands (after falloff + armor); the fractional HP is carried
+  // per target so small hits (shotgun pellets) still average exactly 93%
+  if (attacker && !attacker.isPlayer && W[wid]) { const acc = Math.round(d) * BOT_DMG + (target.botFrac || 0), take = Math.floor(acc + 1e-9); target.botFrac = acc - take; target.hp -= take; }
+  else target.hp -= Math.round(d);
   if (target.isPlayer) { $('dmg').style.boxShadow = 'inset 0 0 140px rgba(200,0,0,.65)'; setTimeout(() => ($('dmg').style.boxShadow = 'inset 0 0 120px rgba(200,0,0,0)'), 120); }
   if (attacker && attacker.isPlayer) head ? SND.ding() : SND.hit();
   if (!target.isPlayer && attacker && attacker !== target) { // shot bots turn to the shooter, but still need a moment to react
@@ -636,7 +686,11 @@ function syncSettingsUI() {
   $('speedoT').textContent = settings.speedo ? 'ON' : 'OFF'; $('speedoT').classList.toggle('on', settings.speedo);
   document.querySelectorAll('.dif').forEach((b) => b.classList.toggle('on', +b.dataset.d === settings.diff));
   document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('on', +b.dataset.diff === settings.diff));
+  document.querySelectorAll('[data-map]').forEach((b) => b.classList.toggle('on', b.dataset.map === settings.map));
+  const md = MAPS && MAPS.list[settings.map]; if (md) $('maptag').textContent = `❀ ${md.name} · ${md.tag} ❀`;
+  $('difftip').textContent = DIFF_TIPS[settings.diff] || '';
 }
+const DIFF_TIPS = ['Easy: slow to react, wide aim, run and gun', 'Normal: stop to shoot, steady aim', 'Hard: quick and sharp (aim 10% looser than v1.2 Hard)'].map((t) => t + ' · bot guns deal 7% less damage than yours');
 function setDiff(d) { settings.diff = diff = Math.max(0, Math.min(2, d | 0)); saveSettings(); syncSettingsUI(); }
 document.querySelectorAll('.dif').forEach((b) => (b.onclick = () => setDiff(+b.dataset.d)));
 
@@ -817,11 +871,11 @@ let shake = 0;
 // so close-range sprays aren't laser beams). moveErr: error multiplier when the bot itself is moving.
 // hsAim: share of shots aimed at the head; hsCap: max share of hits allowed to be headshots. turn: aim smoothing rate,
 // maxTurn: rad/s cap (no instant flicks). unc: share of the spray climb the bot fails to pull down. fireCone: max aim offset (rad) to shoot.
-// Hard is tuned to roughly match v1.1's default bots.
+// Hard is tuned to roughly match v1.1's default bots. aimMul (v1.3): widens Hard's aim error so it lands ~10% fewer shots than v1.2 Hard.
 const DIFF = [
   { name: 'Easy',   react: [0.45, 0.7],  err0: 0.042, errMin: 0.016, lin: 0.75, track: 0.9, moveErr: 1.9,  hsAim: 0.04, hsCap: 0.12, turn: 5,  maxTurn: 3.5, unc: 0.3,  fireCone: 0.1,  hitReact: 0.35 },
   { name: 'Normal', react: [0.25, 0.45], err0: 0.034, errMin: 0.013, lin: 0.65, track: 0.6, moveErr: 1.6,  hsAim: 0.1,  hsCap: 0.2,  turn: 7,  maxTurn: 5,   unc: 0.3,  fireCone: 0.12, hitReact: 0.25 },
-  { name: 'Hard',   react: [0.21, 0.39], err0: 0.024, errMin: 0.009, lin: 0.5,  track: 0.3, moveErr: 1.25, hsAim: 0.2,  hsCap: 0.35, turn: 13, maxTurn: 14,  unc: 0.25, fireCone: 0.25, hitReact: 0.15 }];
+  { name: 'Hard',   react: [0.21, 0.39], err0: 0.024, errMin: 0.009, lin: 0.5,  track: 0.3, moveErr: 1.25, hsAim: 0.2,  hsCap: 0.35, turn: 13, maxTurn: 14,  unc: 0.25, fireCone: 0.25, hitReact: 0.15, aimMul: 1.115 }];
 const isAuto = (id) => W[id] && W[id].slot === 1 && !W[id].semi;
 const randn = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
 // smoothed turn with a hard angular-speed cap; returns the remaining yaw error
@@ -892,17 +946,27 @@ function botThink(a, dt) {
   if (!a.path || !a.path.length) {
     let goal = null, holdFor = 0;
     if (a.team === 'T') {
+      // the occasional mid-round fake: non-lurkers rotate to the other site
+      if (tFakeT > 0 && roundTime < tFakeT && !a.faked && !a.lurker && bomb.state === 'carried') { a.faked = true; a.hold = otherSite(a.hold); a.route = Math.random() < 0.5 ? tRoute(a.hold) : []; }
       if (bomb.state === 'dropped') goal = nearestWalk(Math.floor(bomb.pos.x / S), Math.floor(bomb.pos.z / S));
       else if (bomb.state === 'planted') {
         if (inSite(a.pos) === bomb.site && a.goal) holdFor = 999; else goal = randCell(SITES[bomb.site]);
-      } else if (a.lurker && a.lurkCell && roundTime > 40) {
-        if (cx === a.lurkCell[0] && cz === a.lurkCell[1]) holdFor = 4; else goal = a.lurkCell;
-      } else if (inSite(a.pos) === a.hold && a.goal && bomb.carrier !== a) holdFor = 3 + Math.random() * 4;
+      } else if (a.lurker && a.lurkCell && roundTime > 30 + (a.lurkExtra || (a.lurkExtra = Math.random() * 25))) {
+        if (cx === a.lurkCell[0] && cz === a.lurkCell[1]) holdFor = 2 + Math.random() * 5; else goal = a.lurkCell;
+      } else if (a.route && a.route.length && roundTime > 20) {
+        const wp = a.route[0];
+        if (a.goal && a.goal === wp) { a.route.shift(); if (Math.random() < 0.4 && bomb.carrier !== a) holdFor = 1 + Math.random() * 4; else goal = a.route.length ? a.route[0] : randCell(SITES[a.hold]); }
+        else goal = wp;
+      } else if (inSite(a.pos) === a.hold && a.goal && bomb.carrier !== a) holdFor = 3 + Math.random() * 6;
       else goal = randCell(SITES[a.hold]);
     } else {
       if (bomb.state === 'planted') goal = nearestWalk(Math.floor(bomb.pos.x / S), Math.floor(bomb.pos.z / S));
-      else if (a.goal && cx === a.goal[0] && cz === a.goal[1]) holdFor = 999;
-      else goal = a.hold === 'M' ? [17 + Math.floor(Math.random() * 2), 6 + Math.floor(Math.random() * 3)] : a.hold === 'A' ? randCell(SITES.A) : randCell(SITES.B);
+      else if (a.goal && cx === a.goal[0] && cz === a.goal[1] && !a.reposition) { holdFor = 10 + Math.random() * 25; a.reposition = true; }
+      else {
+        // after holding a while: stay a bit longer, shift to another spot on the same side, or rotate
+        if (a.reposition) { a.reposition = false; const r = Math.random(); if (r < 0.25) { holdFor = 6 + Math.random() * 14; a.reposition = true; } else if (r > 0.8) a.hold = a.hold === 'M' ? pick(['A', 'B']) : Math.random() < 0.5 ? 'M' : otherSite(a.hold); }
+        if (!holdFor) goal = ctSpot(a.hold);
+      }
     }
     if (holdFor) {
       a.mode = 'hold'; a.holdT = holdFor; a.path = [];
@@ -996,6 +1060,7 @@ function botFight(a, dt, D, wid, w) {
     // aim error: wide on first sight, tightening over D.track seconds of tracking; worse while moving / vs moving targets
     const k = Math.min(1, a.trackT / D.track);
     let err = Math.max(D.errMin + (D.err0 - D.errMin) * (1 - k), D.lin * (1 + (1 - k) * 1.5) / Math.max(1, dist));
+    err *= D.aimMul || 1; // v1.3: Hard's aim error is widened so it lands ~10% fewer shots than v1.2 Hard
     if (mySpeed > 2.4) err *= D.moveErr;
     if (Math.hypot(e.vel.x, e.vel.z) > 2.5) err *= 1.25;
     if (!e.onGround) err *= 1.2;
@@ -1074,7 +1139,7 @@ window.__hgb = { get state() { return state; }, get player() { return player; },
   // test hook: advance the simulation by `sec` seconds at a fixed 50 ms step without rendering
   unpause() { paused = false; $('pause').style.display = 'none'; },
   sim(sec) { if (paused) { paused = false; $('pause').style.display = 'none'; } simMode = true; try { for (let i = 0; i < Math.round(sec / 0.05); i++) frame(0, 0.05); } finally { simMode = false; last = performance.now(); } }, get realT() { return realT; }, settings, pmove, world, get bomb() { return bomb; }, give(id) { giveWeapon(player, id); if (W[id].slot === 1) player.cur = 'primary'; ART.vmDraw(); }, setCur(c) { switchTo(c); },
-  W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION };
+  get mapDef() { return MAPDEF; }, get sceneChildren() { let n = 0; scene.traverse(() => n++); return n; }, get propsCount() { return props.length; }, get curMap() { return curMap; }, get roundNo() { return roundNo; }, get score() { return score; }, G, useMap, MAPS, BOT_DMG, W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION };
 function loop(t) {
   requestAnimationFrame(loop);
   try { frame(t); } catch (e) { const m = String(e && e.stack || e); if (m !== lastErr) { lastErr = m; console.error(e); } }
@@ -1229,10 +1294,12 @@ requestAnimationFrame(loop);
 // ------------------------------------------------------------ menu
 document.querySelectorAll('[data-team]').forEach((b) => (b.onclick = () => { document.querySelectorAll('[data-team]').forEach((x) => x.classList.remove('on')); b.classList.add('on'); myTeam = b.dataset.team; }));
 document.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => setDiff(+b.dataset.diff)));
+document.querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => setMapChoice(b.dataset.map)));
+function setMapChoice(id) { settings.map = validMap(id); saveSettings(); useMap(settings.map); syncSettingsUI(); }
 syncSettingsUI();
 $('play').onclick = () => {
   audio(); $('menu').style.display = 'none'; document.body.classList.remove('inmenu'); closeSub(true);
-  myTeam = document.querySelector('[data-team].on').dataset.team; setupMatch(); feedItems = []; $('feed').innerHTML = '';
+  myTeam = document.querySelector('[data-team].on').dataset.team; useMap(settings.map); setupMatch(); feedItems = []; $('feed').innerHTML = '';
   ART.vmDraw(); tryLock();
 };
 })();

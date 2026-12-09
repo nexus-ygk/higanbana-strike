@@ -179,8 +179,8 @@ function makeTex(THREE, canvas, repX, repY, aniso) {
 
 // ---------------------------------------------------------------- init
 function init(ctx) {
-  const { THREE, renderer, scene, camera, G, GW, GH, S, WALL, CRATE, CRATE_H, WALL_H, SITES, SPAWN, addProp, W } = ctx;
-  const MW = GW * S, MH = GH * S;
+  const { THREE, renderer, scene, camera, G, S, WALL, CRATE, CRATE_H, WALL_H, SITES, SPAWN, addProp, W } = ctx;
+  let { GW, GH } = ctx.dims(); let MW = GW * S, MH = GH * S;
   const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -231,9 +231,9 @@ function init(ctx) {
   const sun = new THREE.DirectionalLight(0xffeec4, 2.1);
   sun.target.position.set(MW / 2, 0, MH / 2); sun.position.copy(SUN_DIR).multiplyScalar(120).add(sun.target.position); scene.add(sun.target);
   sun.castShadow = true;
-  const R = Math.max(MW, MH) * 0.62;
+  const R0 = Math.max(MW, MH) * 0.62;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -R; sun.shadow.camera.right = R; sun.shadow.camera.top = R; sun.shadow.camera.bottom = -R;
+  sun.shadow.camera.left = -R0; sun.shadow.camera.right = R0; sun.shadow.camera.top = R0; sun.shadow.camera.bottom = -R0;
   sun.shadow.camera.near = 20; sun.shadow.camera.far = 260; sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.06;
   scene.add(sun);
   scene.add(new THREE.AmbientLight(0xffffff, 0.12));
@@ -254,12 +254,61 @@ function init(ctx) {
   const matRed = new THREE.MeshLambertMaterial({ color: 0xd4102a });
   const matStem = new THREE.MeshLambertMaterial({ color: 0x2f6b2a });
 
+
+  // ---------- map building (v1.3: every map is built from its definition; switching maps rebuilds this group)
+  let mg = null; const banners = [];
+  const keepMats = new Set([matWall, matWallPlain, matCrate, matMetal, matGround, matSand, matTrim, matStone, matDark, matCloth, matLeaf, matTrunk, matRed, matStem]);
+  function setMap(M) {
+    if (mg) { scene.remove(mg); mg.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (!keepMats.has(m)) { if (m.map) m.map.dispose(); m.dispose(); } }); }
+    banners.length = 0;
+    GW = ctx.dims().GW; GH = ctx.dims().GH; MW = GW * S; MH = GH * S;
+    mg = new THREE.Group(); mg.name = 'map:' + (M.id || ''); scene.add(mg);
+    const th = M.theme || {};
+    matWall.color.set(th.wall || 0xffffff); matWallPlain.color.set(th.wall || 0xffffff); matGround.color.set(th.ground || 0xffffff); matSand.color.set(th.sand || 0xffffff); matTrim.color.set(th.trim || 0xffffff);
+    matGround.map.repeat.set(GW / 2, GH / 2);
+    sun.target.position.set(MW / 2, 0, MH / 2); sun.position.copy(SUN_DIR).multiplyScalar(120).add(sun.target.position);
+    const R = Math.max(MW, MH) * 0.62; sun.shadow.camera.left = -R; sun.shadow.camera.right = R; sun.shadow.camera.top = R; sun.shadow.camera.bottom = -R; sun.shadow.camera.updateProjectionMatrix();
+    buildMap(M);
+    shadowDirty = 2;
+  }
+  // nearest exposed wall face to a (fractional) cell position: world point on the face + its outward normal
+  function snapFace(px, pz) {
+    let best = null, bd = 1e9;
+    for (let z = Math.floor(pz) - 2; z <= Math.floor(pz) + 2; z++) for (let x = Math.floor(px) - 2; x <= Math.floor(px) + 2; x++) {
+      if (G(x, z) !== WALL || x < 0 || z < 0 || x >= GW || z >= GH) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= GW || nz >= GH || G(nx, nz) === WALL) continue;
+        const fx = x + 0.5 + dx * 0.5, fz = z + 0.5 + dz * 0.5, d = Math.hypot(fx - px, fz - pz);
+        if (d < bd) { bd = d; best = { x: fx * S, z: fz * S, nx: dx, nz: dz }; }
+      }
+    }
+    return best;
+  }
+  // an opening across a corridor at cell (cx,cz): ax 'x' spans along x (corridor runs along z), returns wall-edge to wall-edge in meters
+  function spanAt(cx, cz, ax) {
+    if (G(cx, cz) === WALL) return null;
+    if (ax === 'x') { let a = cx, b = cx; while (G(a - 1, cz) !== WALL && a > 0) a--; while (G(b + 1, cz) !== WALL && b < GW - 1) b++; return [a * S, (cz + 0.5) * S, (b + 1) * S, (cz + 0.5) * S]; }
+    let a = cz, b = cz; while (G(cx, a - 1) !== WALL && a > 0) a--; while (G(cx, b + 1) !== WALL && b < GH - 1) b++; return [(cx + 0.5) * S, a * S, (cx + 0.5) * S, (b + 1) * S];
+  }
+  function signList() {
+    const out = (M0().signs || []).slice();
+    for (const [letter, arrow, cx, cz] of (M0().signAt || [])) { const f = snapFace(cx, cz); if (f) out.push([letter, arrow, f.x + f.nx * 0.03, f.z + f.nz * 0.03, Math.atan2(f.nx, f.nz)]); }
+    return out;
+  }
+  function bannerList() {
+    const out = (M0().banners || []).map(([x, z, r]) => [x * S, z * S, r]);
+    for (const [cx, cz] of (M0().bannerAt || [])) { const f = snapFace(cx, cz); if (f) out.push([f.x + f.nx * 0.45, f.z + f.nz * 0.45, Math.atan2(f.nx, f.nz)]); }
+    return out;
+  }
+  let curMap = null; const M0 = () => curMap;
+  function buildMap(M) {
+  curMap = M;
   // ---------- ground
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(MW, MH), matGround);
-  ground.rotation.x = -Math.PI / 2; ground.position.set(MW / 2, 0, MH / 2); ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(MW / 2, 0, MH / 2); ground.receiveShadow = true; mg.add(ground);
   // surrounding sand plane so the horizon isn't empty
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(MW * 4, MH * 4), matSand);
-  outer.rotation.x = -Math.PI / 2; outer.position.set(MW / 2, -0.06, MH / 2); scene.add(outer);
+  outer.rotation.x = -Math.PI / 2; outer.position.set(MW / 2, -0.06, MH / 2); mg.add(outer);
 
   // ---------- walls & crates (instanced)
   const wallCells = [], crateCells = [];
@@ -274,13 +323,13 @@ function init(ctx) {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (S / 3), uv.getY(i) * (WALL_H / 3));
     const wi = new THREE.InstancedMesh(wg, matWall, wallCells.length); wi.castShadow = true; wi.receiveShadow = true;
     wallCells.forEach(([x, z], i) => { m4.makeTranslation(x * S + S / 2, WALL_H / 2, z * S + S / 2); wi.setMatrixAt(i, m4); });
-    wi.instanceMatrix.needsUpdate = true; scene.add(wi);
+    wi.instanceMatrix.needsUpdate = true; mg.add(wi);
   }
   { // crates
     const cg = new THREE.BoxGeometry(S * 0.8, CRATE_H, S * 0.8);
     const ci = new THREE.InstancedMesh(cg, matCrate, crateCells.length); ci.castShadow = true; ci.receiveShadow = true;
     crateCells.forEach(([x, z], i) => { m4.makeTranslation(x * S + S / 2, CRATE_H / 2, z * S + S / 2); ci.setMatrixAt(i, m4); });
-    ci.instanceMatrix.needsUpdate = true; scene.add(ci);
+    ci.instanceMatrix.needsUpdate = true; mg.add(ci);
   }
 
   // ---------- baked AO strips at wall bases + contact shade under crates
@@ -320,26 +369,23 @@ function init(ctx) {
     merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     merged.setIndex(idx);
-    const aoMesh = new THREE.Mesh(merged, aoMat); aoMesh.renderOrder = 1; scene.add(aoMesh);
+    const aoMesh = new THREE.Mesh(merged, aoMat); aoMesh.renderOrder = 1; mg.add(aoMesh);
   }
 
   // ---------- floor regions: terracotta tiles on A, grey pavers on B / CT spawn, sand drifts elsewhere
   {
     const off = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
-    const regions = [
-      [24, 1, 34, 7, new THREE.MeshLambertMaterial(Object.assign({ map: makeTex(THREE, texTiles([170, 112, 78], '#6e5440', 4), 1, 1, aniso) }, off)), 3],
-      [1, 1, 10, 7, new THREE.MeshLambertMaterial(Object.assign({ map: makeTex(THREE, texTiles([150, 146, 132], '#5c564a', 3), 1, 1, aniso) }, off)), 3.5],
-      [14, 1, 21, 5, new THREE.MeshLambertMaterial(Object.assign({ map: makeTex(THREE, texTiles([168, 150, 116], '#6a5838', 6), 1, 1, aniso) }, off)), 3]
-    ];
+    const TILE = [[[170, 112, 78], '#6e5440', 4, 3], [[150, 146, 132], '#5c564a', 3, 3.5], [[168, 150, 116], '#6a5838', 6, 3], [[196, 186, 160], '#7a705c', 4, 2.5], [[120, 132, 140], '#4c5258', 5, 3]];
+    const regions = (M.floors || []).map(([x0, z0, x1, z1, k]) => { const t = TILE[k] || TILE[0]; return [x0, z0, x1, z1, new THREE.MeshLambertMaterial(Object.assign({ map: makeTex(THREE, texTiles(t[0], t[1], t[2]), 1, 1, aniso) }, off)), t[3]]; });
     for (const [x0, z0, x1, z1, mat, tile] of regions) {
       const w = (x1 - x0 + 1) * S, h = (z1 - z0 + 1) * S;
       mat.map.repeat.set(w / tile, h / tile);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      m.rotation.x = -Math.PI / 2; m.position.set(x0 * S + w / 2, 0.002, z0 * S + h / 2); m.receiveShadow = true; scene.add(m);
+      m.rotation.x = -Math.PI / 2; m.position.set(x0 * S + w / 2, 0.002, z0 * S + h / 2); m.receiveShadow = true; mg.add(m);
     }
     const driftMat = new THREE.MeshLambertMaterial({ map: makeTex(THREE, texSandDrift(), 1, 1, 1), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    for (const [cx, cz, sz] of [[17.5, 9, 7], [18, 17, 8], [31.5, 12, 7], [31.5, 18, 6], [3.5, 12, 6], [8, 18, 6], [22, 12, 5], [18, 25, 7], [28, 21, 6]]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), driftMat); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6; m.position.set(cx * S, 0.004, cz * S); m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
+    for (const [cx, cz, sz] of (M.drifts || [])) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), driftMat); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6; m.position.set(cx * S, 0.004, cz * S); m.receiveShadow = true; m.renderOrder = 1; mg.add(m);
     }
     // contact AO on the floor along wall bases (merged quads)
     const aoC = cnv(8, 64), ag = aoC.getContext('2d');
@@ -363,7 +409,7 @@ function init(ctx) {
       }
     }
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fg.setIndex(idx);
-    const fmesh = new THREE.Mesh(fg, fm); fmesh.renderOrder = 2; scene.add(fmesh);
+    const fmesh = new THREE.Mesh(fg, fm); fmesh.renderOrder = 2; mg.add(fmesh);
   }
   // ---------- site decals (big A / B on the floor)
   function decalCanvas(letter) {
@@ -382,7 +428,7 @@ function init(ctx) {
     const s = SITES[k], cx = (s.x0 + s.x1 + 1) / 2 * S, cz = (s.z0 + s.z1 + 1) / 2 * S;
     const t = new THREE.CanvasTexture(decalCanvas(k)); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.015, cz); m.renderOrder = 2; scene.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.015, cz); m.renderOrder = 2; mg.add(m);
   }
 
   // ---------- painted wall signs: big site letters with arrows
@@ -395,13 +441,13 @@ function init(ctx) {
     for (let i = 0; i < 90; i++) { g.beginPath(); g.arc(Math.random() * 256, Math.random() * 128, rnd(1, 6), 0, 7); g.fillStyle = `rgba(0,0,0,${rnd(0.2, 0.8)})`; g.fill(); }
     return c;
   }
-  for (const [letter, arrow, x, z, ry] of [['A', -1, 60 - 0.03, 24, -Math.PI / 2], ['B', 1, 48.03, 37.5, Math.PI / 2], ['A', 0, 100, 3.03, 0], ['B', 0, 18, 3.03, 0], ['A', -1, 74.97, 73.5, -Math.PI / 2], ['B', 1, 36.03, 75, Math.PI / 2]]) {
+  for (const [letter, arrow, x, z, ry] of signList()) {
     const t = new THREE.CanvasTexture(signCanvas(letter, arrow)); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.position.set(x, 2.3, z); m.rotation.y = ry; scene.add(m);
+    m.position.set(x, 2.3, z); m.rotation.y = ry; mg.add(m);
   }
   // ---------- map dressing
-  const dressing = new THREE.Group(); scene.add(dressing);
+  const dressing = new THREE.Group(); mg.add(dressing);
   const isOpen = (x, z) => x >= 0 && z >= 0 && x < GW && z < GH && G(x, z) !== WALL;
   // wall trim band along the top of every exposed wall face, using merged box geometry via instancing
   {
@@ -446,8 +492,8 @@ function init(ctx) {
     const key = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.85, 1.0), matTrim); key.position.y = 4.55; g.add(key);
     g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); g.rotation.y = alongX ? 0 : Math.PI / 2; dressing.add(g);
   }
-  archway(72, 9, 72, 15); archway(33, 9, 33, 15); archway(51, 39, 57, 39); archway(75, 24, 81, 24); archway(36, 66, 45, 66);
-  archway(48, 66, 60, 66); archway(90, 24, 102, 24); archway(6, 24, 18, 24);
+  for (const a of (M.arches || [])) archway(a[0], a[1], a[2], a[3]);
+  for (const [cx, cz, ax] of (M.archAt || [])) { const s = spanAt(cx, cz, ax); if (s) archway(s[0], s[1], s[2], s[3]); }
   // rusty riveted doors, always flush against a wall face (wx,wz = point on the face, n = face normal)
   function door(wx, wz, nx, nz, frame) {
     const rot = Math.atan2(nx, nz);
@@ -455,8 +501,8 @@ function init(ctx) {
     d.position.set(wx + nx * 0.1, 1.65, wz + nz * 0.1); d.rotation.y = rot; d.castShadow = true; d.receiveShadow = true; dressing.add(d);
     if (frame) { const fr = new THREE.Mesh(new THREE.BoxGeometry(2.7, 3.75, 0.16), matStone); fr.position.set(wx + nx * 0.02, 1.87, wz + nz * 0.02); fr.rotation.y = rot; dressing.add(fr); }
   }
-  door(82.5, 60, 0, 1, false); door(82.5, 63, 0, -1, false);          // long doors: both leaves swung open against the walls
-  door(105, 13.5, -1, 0, true); door(36, 81, 1, 0, true); door(22.5, 24, 0, -1, true); door(57, 3, 0, 1, true); door(90, 51, 1, 0, true);
+  for (const d of (M.doors || [])) door(d[0], d[1], d[2], d[3], d[4]);
+  for (const [cx, cz] of (M.doorAt || [])) { const f = snapFace(cx, cz); if (f) door(f.x, f.z, f.nx, f.nz, true); }
   // awnings over doorways
   // wall-mounted canvas awnings with brackets (wx,wz on the wall face, n = face normal)
   function awning(wx, wz, nx, nz) {
@@ -466,10 +512,11 @@ function init(ctx) {
     for (const sx of [-1.5, 1.5]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.4), matDark); br.position.set(sx, 3.0, 0.62); br.rotation.x = -0.45; g.add(br); }
     g.position.set(wx, 0, wz); g.rotation.y = Math.atan2(nx, nz); dressing.add(g);
   }
-  awning(33, 19.5, -1, 0); awning(84, 3, 0, 1); awning(60, 87, 0, -1); awning(45, 3, 0, 1);
+  for (const d of (M.awnings || [])) awning(d[0], d[1], d[2], d[3]);
+  for (const [cx, cz] of (M.awningAt || [])) { const f = snapFace(cx, cz); if (f) awning(f.x, f.z, f.nx, f.nz); }
   // barrels (instanced)
   {
-    const spots = [[24.15, 5.4], [24.15, 6.3], [24.8, 5.9], [1.15, 1.6], [1.9, 1.15], [33.85, 10.2], [33.85, 11.0], [5.85, 16.5], [12.15, 23.5], [22.2, 21.15], [19.85, 9.2], [30.15, 19.4], [20.4, 11.15]];
+    const spots = M.barrels || [];
     const bg = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 12);
     const bi = new THREE.InstancedMesh(bg, matMetal, spots.length); bi.castShadow = true; bi.receiveShadow = true;
     spots.forEach(([cx, cz], i) => {
@@ -481,7 +528,7 @@ function init(ctx) {
   }
   // sandbag walls (instanced bags)
   {
-    const stacks = [[29.5, 1.2, 0], [5.5, 1.2, 0], [16.2, 15.5, Math.PI / 2], [30.2, 15.5, Math.PI / 2], [24.8, 26.0, Math.PI / 2], [10.8, 6.5, Math.PI / 2]];
+    const stacks = M.sandbags || [];
     const bagGeo = new THREE.SphereGeometry(0.33, 7, 5); bagGeo.scale(1.5, 0.75, 1);
     const matBag = new THREE.MeshLambertMaterial({ map: makeTex(THREE, texPlaster('#a8905e'), 1, 1, 1) });
     const perStack = 3 * 4 - 3, total = stacks.length * 9;
@@ -514,11 +561,10 @@ function init(ctx) {
     g.position.set(x, 0, z); dressing.add(g);
     addProp({ x0: x - 0.3, z0: z - 0.3, x1: x + 0.3, z1: z + 0.3, h: 3.1 });
   }
-  tree(24.4 * S, 1.4 * S); tree(1.6 * S, 5.5 * S); tree(12.5 * S, 28.5 * S); tree(34.5 * S, 1.5 * S);
+  for (const [x, z] of (M.trees || [])) tree(x * S, z * S);
   // spider-lily planters: stone boxes + all flowers drawn with three InstancedMeshes (petals, stamens, stems)
-  const lilyHeads = [];
   {
-    const spots = [[26 * S, 1.7 * S], [9.6 * S, 1.6 * S], [16.5 * S, 26.5 * S], [20.5 * S, 1.7 * S], [2.3 * S, 6.4 * S], [33.4 * S, 6.4 * S], [24.5 * S, 28.5 * S]];
+    const spots = (M.planters || []).map(([x, z]) => [x * S, z * S]);
     const potGeo = new THREE.BoxGeometry(2.1, 0.44, 2.1), lipGeo = new THREE.BoxGeometry(2.3, 0.12, 2.3), soilGeo = new THREE.BoxGeometry(1.8, 0.05, 1.8);
     const pots = new THREE.InstancedMesh(potGeo, matStone, spots.length), lips = new THREE.InstancedMesh(lipGeo, matTrim, spots.length), soils = new THREE.InstancedMesh(soilGeo, new THREE.MeshLambertMaterial({ color: 0x3a2a1a }), spots.length);
     pots.castShadow = true; pots.receiveShadow = true;
@@ -550,16 +596,17 @@ function init(ctx) {
     for (const im of [pots, lips, soils, petals, stamens, stems]) { im.instanceMatrix.needsUpdate = true; dressing.add(im); }
   }
   // swaying banners
-  const banners = [];
   {
     const bTex = makeTex(THREE, texBanner(), 1, 1, aniso);
     const bMat = new THREE.MeshLambertMaterial({ map: bTex, side: THREE.DoubleSide });
-    for (const [x, z, r] of [[18 * S, 1.15 * S, 0], [24.85 * S, 25 * S, -Math.PI / 2], [1.15 * S, 4 * S, Math.PI / 2], [34.85 * S, 4 * S, -Math.PI / 2], [16.15 * S, 10 * S, Math.PI / 2], [19.85 * S, 16 * S, -Math.PI / 2], [12.15 * S, 23.5 * S, Math.PI / 2]]) {
+    for (const [x, z, r] of bannerList()) {
       const g = new THREE.PlaneGeometry(1.7, 3.4, 1, 6);
       const m = new THREE.Mesh(g, bMat); m.position.set(x, 2.6, z); m.rotation.y = r; m.castShadow = false; dressing.add(m);
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2, 5), matDark); rod.rotation.z = Math.PI / 2; rod.position.set(x, 4.32, z); rod.rotation.y = r; dressing.add(rod);
       banners.push({ m, base: g.attributes.position.array.slice(), ph: Math.random() * 6.28 });
     }
+  }
+
   }
 
   // ---------- v1.2 model helpers: smooth primitives, merged per material (one draw call per part)
@@ -1438,7 +1485,7 @@ function init(ctx) {
   }
   function stats() { return { last: lastStats, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }; }
   function vmInfo() { return vm ? { pos: vm.position.toArray(), rot: vm.rotation.toArray().slice(0, 3), vis: vm.visible, root: vmRoot.visible, kids: vm.children.length, id: vmId, cam: [vmCam.aspect, vmCam.fov], parentOk: vm.parent === vmRoot } : null; }
-  return { setSkins, previewOpen, previewSet, previewClose, skinsAvailable: !!SK, setShadowRate, stats, vmInfo, makeBot, removeBot, resetBot, killBot, poseBot, botMuzzle, makeBomb: getBomb, bombBlink, makeNade, removeObj,
+  return { setMap, setSkins, previewOpen, previewSet, previewClose, skinsAvailable: !!SK, setShadowRate, stats, vmInfo, makeBot, removeBot, resetBot, killBot, poseBot, botMuzzle, makeBomb: getBomb, bombBlink, makeNade, removeObj,
     vmUpdate, vmFire, vmDraw, muzzleWorld, tracer, impact, blood, explosion, clearDecals,
     update, render, resize, menuCamera, icon, drawHudIcon, drawLily };
 }
