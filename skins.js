@@ -1,4 +1,4 @@
-// HIGANBANA STRIKE v1.2 - weapon finishes: original procedural skin patterns painted on 2D canvases.
+// HIGANBANA STRIKE v1.4 - weapon finishes: original procedural skin patterns painted on 2D canvases.
 // Exposes window.HGBSkins = { RARITY, LIST, KNIFE, get(id), forWeapon(wid), canvas(id, size), swatch(id) }.
 // Every pattern is drawn here with canvas calls (no image files). Names are original.
 (function () {

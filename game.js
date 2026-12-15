@@ -1,4 +1,4 @@
-// HIGANBANA STRIKE v1.2 - a Counter-Strike: Source style browser FPS. Builds its own UI.
+// HIGANBANA STRIKE v1.4 - a Counter-Strike: Source style browser FPS. Builds its own UI.
 // Weapon finishes (procedural patterns) live in skins.js, loaded before art.js.
 // Art (textures, map dressing, models, effects) lives in art.js, loaded before this file.
 (function () {
@@ -13,17 +13,22 @@ if (!THREE || !hasGL || !window.HGBArt) {
   document.body.appendChild(m);
   return;
 }
-const VERSION = 'v1.3';
+const VERSION = 'v1.4';
 
 // ------------------------------------------------------------ settings (storage may be blocked in a sandboxed iframe)
 // v1.3 key (adds the map choice); v1.2 and v1.1 settings are still read (and migrated on the next save) so nothing is lost
 const SKEY = 'hgb_strike_settings_v13', SKEY_OLDS = ['hgb_strike_settings_v12', 'hgb_strike_settings_v11'];
-const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1, map: 'higanbana' };
+// v1.4 adds crosshair style (xhColor/xhSize/xhGap/xhDot), hit markers and match length (first to 5 or 8); older saves keep their values
+const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1, map: 'higanbana', xhColor: 'green', xhSize: 8, xhGap: 4, xhDot: false, hitmarker: true, matchLen: 8 };
 try {
   const ls = window.localStorage, s = JSON.parse(ls.getItem(SKEY) || SKEY_OLDS.map((k) => ls.getItem(k)).find((v) => v) || '{}');
   if (s && typeof s === 'object') for (const k in settings) if (typeof s[k] === typeof settings[k]) settings[k] = s[k];
 } catch (e) { /* no storage */ }
 settings.diff = Math.max(0, Math.min(2, Math.round(+settings.diff || 0)));
+if (settings.matchLen !== 5 && settings.matchLen !== 8) settings.matchLen = 8;
+const XH_COLORS = { green: '#4f4', red: '#ff3b3b', cyan: '#3cf2ff', yellow: '#ffe14a', white: '#ffffff', pink: '#ff5ad1' };
+if (!XH_COLORS[settings.xhColor]) settings.xhColor = 'green';
+settings.xhSize = Math.max(2, Math.min(16, +settings.xhSize || 8)); settings.xhGap = Math.max(0, Math.min(14, +settings.xhGap || 0));
 if (!window.HGBMaps || !window.HGBMaps.list[settings.map]) settings.map = 'higanbana';
 function saveSettings() { try { window.localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* no storage */ } }
 // equipped weapon finishes { weaponId: skinId }
@@ -32,6 +37,12 @@ const SKINS = window.HGBSkins || null;
 const equippedSkins = {};
 const skinFits = (wid, sid) => !!(SKINS && SKINS.get(sid) && (wid === 'knife') === !!SKINS.get(sid).knife);
 try { const s = JSON.parse(window.localStorage.getItem(SKINS_KEY) || '{}'); if (s && typeof s === 'object') for (const k in s) if (typeof s[k] === 'string' && skinFits(k, s[k])) equippedSkins[k] = s[k]; } catch (e) { /* no storage */ }
+// v1.4 career stats (local only): matches, wins, rounds, kills, deaths, headshots, best match, wins per map
+const STATS_KEY = 'hgb_strike_stats_v14';
+const blankStats = () => ({ matches: 0, wins: 0, losses: 0, roundsWon: 0, roundsLost: 0, kills: 0, deaths: 0, hs: 0, plants: 0, defuses: 0, bestKills: 0, maps: {} });
+const stats = blankStats();
+try { const s = JSON.parse(window.localStorage.getItem(STATS_KEY) || '{}'); if (s && typeof s === 'object') for (const k in stats) if (typeof s[k] === typeof stats[k]) stats[k] = s[k]; } catch (e) { /* no storage */ }
+function saveStats() { try { window.localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* no storage: stats last this visit */ } }
 function saveSkins() { try { window.localStorage.setItem(SKINS_KEY, JSON.stringify(equippedSkins)); } catch (e) { /* no storage */ } }
 
 // ------------------------------------------------------------ UI
@@ -92,6 +103,11 @@ const css = `
 body.inmenu .hud,body.inmenu #scope{display:none!important}
 #fps{left:198px;top:14px;font-size:11px;color:#fff;opacity:.7}
 #speedo small{font-size:12px;margin-left:8px;opacity:.85}
+#xh b{position:absolute;border-radius:50%;box-shadow:0 0 1px #000}
+#hm{left:50%;top:50%;width:0;height:0;opacity:0}#hm i{position:absolute;width:9px;height:2px;background:#fff;box-shadow:0 0 2px #000}#hm.hs i{background:#ff3b3b}
+#hm i:nth-child(1){left:-14px;top:-10px;transform:rotate(45deg)}#hm i:nth-child(2){left:5px;top:-10px;transform:rotate(-45deg)}#hm i:nth-child(3){left:-14px;top:8px;transform:rotate(-45deg)}#hm i:nth-child(4){left:5px;top:8px;transform:rotate(45deg)}
+#stats table{border-collapse:collapse;font-size:14px;min-width:380px}#stats td{padding:4px 10px 4px 0;border-bottom:1px solid rgba(122,90,44,.3)}#stats td:last-child{color:#fff;text-align:right}
+.xc{min-width:0;width:22px;height:22px;padding:0;margin-left:3px;border:2px solid #333}.xc.on{border-color:#fff}
 .dif{min-width:64px;margin-left:3px}
 #skins{width:min(920px,96vw);max-height:94vh;overflow:auto}
 .skwrap{display:flex;gap:14px;align-items:flex-start}
@@ -119,7 +135,7 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="timer" class="hud"><div class="sc"><span class="num ct" id="sct">0</span><span id="clock" class="box">1:55</span><span class="num t" id="st">0</span></div></div>
 <div id="feed" class="hud"></div>
 <div id="msg" class="hud"></div><div id="sub" class="hud"></div>
-<div id="xh" class="hud"><i></i><i></i><i></i><i></i></div>
+<div id="xh" class="hud"><i></i><i></i><i></i><i></i><b></b></div><div id="hm" class="hud"><i></i><i></i><i></i><i></i></div>
 <div id="speedo" class="hud"></div>
 <div id="hpbox" class="hud"><span class="box"><canvas id="icoHp" width="52" height="52"></canvas><b id="hp">100</b></span><span class="box"><canvas id="icoAr" width="52" height="52"></canvas><b id="ar">0</b></span></div>
 <div id="money" class="hud">$800</div>
@@ -128,13 +144,19 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="prog" class="hud"><i></i></div>
 <div id="buy" class="panel"></div>
 <div id="board" class="panel"></div>
-<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Skins</div><div class="row" id="quit">Quit to menu</div></div>
+<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Skins</div><div class="row" id="pStats">Stats</div><div class="row" id="quit">Quit to menu</div></div>
 <div id="settings" class="panel"><h2>SETTINGS</h2>
  <div class="set"><span>Mouse sensitivity</span><input type="range" id="sens" min="0.3" max="5" step="0.05"><b id="sensV"></b></div>
  <div class="set"><span>Field of view</span><input type="range" id="fov" min="75" max="100" step="1"><b id="fovV"></b></div>
  <div class="set"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.05"><b id="volV"></b></div>
  <div class="set"><span>Auto-bhop (hold Space)</span><button class="tog" id="autobhop"></button></div>
  <div class="set"><span>Speedometer</span><button class="tog" id="speedoT"></button></div>
+ <div class="set"><span>Crosshair color</span><span style="min-width:0" id="xhCols"></span></div>
+ <div class="set"><span>Crosshair size</span><input type="range" id="xhSize" min="2" max="16" step="1"><b id="xhSizeV"></b></div>
+ <div class="set"><span>Crosshair gap</span><input type="range" id="xhGap" min="0" max="14" step="1"><b id="xhGapV"></b></div>
+ <div class="set"><span>Center dot</span><button class="tog" id="xhDot"></button></div>
+ <div class="set"><span>Hit markers</span><button class="tog" id="hitmk"></button></div>
+ <div class="set"><span>Match length</span><span style="min-width:0"><button class="tog mlen" data-l="5">First to 5</button><button class="tog mlen" data-l="8">First to 8</button></span></div>
  <div class="set"><span>Bot difficulty</span><span style="min-width:0"><button class="tog dif" data-d="0">Easy</button><button class="tog dif" data-d="1">Normal</button><button class="tog dif" data-d="2">Hard</button></span></div>
  <button class="pbtn" id="setBack">Back</button>
 </div>
@@ -150,7 +172,7 @@ document.body.insertAdjacentHTML('beforeend', `
  <tr><td>F</td><td>Inspect weapon (scopes the AWP when the mouse can't be captured)</td></tr>
  <tr><td>B</td><td>Buy menu (in spawn, during buy time)</td></tr>
  <tr><td>E</td><td>Plant / defuse the bomb (hold)</td></tr>
- <tr><td>G</td><td>Drop weapon / bomb</td></tr>
+ <tr><td>G</td><td>Drop the bomb (if you carry it), else your primary</td></tr>
  <tr><td>Tab</td><td>Scoreboard</td></tr>
  <tr><td>Esc</td><td>Pause</td></tr>
  <tr><td>Arrow keys</td><td>Look, when the mouse can't be captured (or hold right-click and drag)</td></tr>
@@ -158,6 +180,7 @@ document.body.insertAdjacentHTML('beforeend', `
  <div class="tips">Bhop tips: hold Space or scroll the wheel to jump on landing. Air strafe: in the air, release W, hold A or D and turn the mouse the same way (A + mouse left, D + mouse right). Holding W in the air gains nothing. Air acceleration is bhop-server style (sv_airaccelerate 100): flick the mouse with A/D held to turn hard in the air, even a full 180° in one or two jumps.<br>Shooting: stand still or crouch for accuracy. Running, and especially jumping, throws shots wide; SMGs and pistols forgive moving the most.</div>
  <button class="pbtn" id="ctlBack">Back</button>
 </div>
+<div id="stats" class="panel"><h2>CAREER STATS</h2><div id="statsBody"></div><button class="pbtn" id="stBack">Back</button> <button class="pbtn" id="stReset">Reset stats</button></div>
 <div id="skins" class="panel"><h2>SKINS · INVENTORY</h2>
  <div class="skwrap"><div id="skTabs"></div><div class="skmain"><canvas id="skPrev" width="560" height="210"></canvas><div id="skName"></div><div id="skGrid"></div></div></div>
  <button class="pbtn" id="skBack">Back</button>
@@ -169,8 +192,9 @@ document.body.insertAdjacentHTML('beforeend', `
  <div class="grp"><label>Team</label><button data-team="T" class="on">Terrorists</button><button data-team="CT">Counter-Terrorists</button></div>
  <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1">Normal</button><button data-diff="2">Hard</button></div>
  <div class="difftip" id="difftip"></div>
+ <div class="grp"><label>Length</label><button data-len="5">First to 5</button><button data-len="8">First to 8</button></div>
  <button id="play">PLAY</button>
- <div class="sub2"><button id="mSkins">Skins</button><button id="mSettings">Settings</button><button id="mControls">Controls</button></div>
+ <div class="sub2"><button id="mSkins">Skins</button><button id="mSettings">Settings</button><button id="mControls">Controls</button><button id="mStats">Stats</button></div>
  <div id="ver">${VERSION}</div>
 </div>`);
 const $ = (id) => document.getElementById(id);
@@ -445,11 +469,12 @@ function giveWeapon(a, id) {
 }
 
 // ------------------------------------------------------------ round logic
+let matchTarget = 8;
 let state = 'menu', stateT = 0, roundTime = 115, bomb = null, tPlan = 'A', feedItems = [], paused = false, matchOver = false;
 const FREEZE = 5, BUYTIME = 20, BOMB_T = 35;
 function setupMatch() {
   actors.forEach((a) => a.mesh && ART.removeBot(a.mesh)); actors = [];
-  score = { T: 0, CT: 0 }; roundNo = 0; lossStreak = { T: 0, CT: 0 }; matchOver = false;
+  score = { T: 0, CT: 0 }; roundNo = 0; lossStreak = { T: 0, CT: 0 }; matchOver = false; matchTarget = settings.matchLen;
   player = newActor(myTeam, PLAYER_NAME, true); actors.push(player);
   const enemy = myTeam === 'T' ? 'CT' : 'T';
   NAMES[myTeam].slice(0, 4).forEach((n) => actors.push(newActor(myTeam, n, false)));
@@ -491,7 +516,7 @@ const otherSite = (k) => (k === 'A' ? 'B' : 'A');
 let tFakeT = -1;
 function startRound() {
   roundNo++;
-  const half = roundNo === 8; if (half) swapSides();
+  const half = roundNo === matchTarget; if (half) swapSides(); // halftime after (target - 1) rounds, like MR15 for first to 8
   state = 'freeze'; stateT = FREEZE; roundTime = 115; tPlan = Math.random() < 0.5 ? 'A' : 'B';
   if (bomb && bomb.mesh) bomb.mesh.visible = false;
   bomb = { state: 'carried', carrier: null, pos: new THREE.Vector3(), timer: 0, mesh: bomb ? bomb.mesh : null, beepT: 0 };
@@ -559,8 +584,11 @@ function endRound(winner, why) {
   const txt = winner === 'T' ? 'Terrorists Win' : 'Counter-Terrorists Win';
   center(txt, why === 'defuse' ? 'The bomb has been defused' : why === 'bomb' ? 'Target destroyed' : why === 'time' ? 'Target saved' : 'Enemy eliminated');
   tone(winner === player.team ? 880 : 330, 0.4, 0.2, 'triangle');
-  if (score[winner] >= 8) { matchOver = true; stateT = 7; const mvp = [...actors].sort((a, b) => b.kills - a.kills)[0]; center(winner === player.team ? 'VICTORY' : 'DEFEAT', `${txt} ${score.T}-${score.CT} · MVP ${mvp.name} (${mvp.kills} kills) · you ${player.kills}/${player.deaths}`); }
-  updateHUD();
+  if (winner === player.team) stats.roundsWon++; else stats.roundsLost++;
+  if (score[winner] >= matchTarget) { matchOver = true; stateT = 7;
+    const won = winner === player.team, ms = stats.maps[curMap] || (stats.maps[curMap] = { w: 0, l: 0 });
+    stats.matches++; if (won) { stats.wins++; ms.w++; } else { stats.losses++; ms.l++; } stats.bestKills = Math.max(stats.bestKills, player.kills); const mvp = [...actors].sort((a, b) => b.kills - a.kills)[0]; center(winner === player.team ? 'VICTORY' : 'DEFEAT', `${txt} ${score.T}-${score.CT} · MVP ${mvp.name} (${mvp.kills} kills) · you ${player.kills}/${player.deaths}`); }
+  saveStats(); updateHUD();
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function renderFeed() { $('feed').innerHTML = feedItems.map((f) => `<div class="${f.me ? 'me' : ''}">${f.html}</div>`).join(''); }
@@ -582,7 +610,7 @@ function damage(target, dmg, pen, head, attacker, wid) {
   if (attacker && !attacker.isPlayer && W[wid]) { const acc = Math.round(d) * BOT_DMG + (target.botFrac || 0), take = Math.floor(acc + 1e-9); target.botFrac = acc - take; target.hp -= take; }
   else target.hp -= Math.round(d);
   if (target.isPlayer) { $('dmg').style.boxShadow = 'inset 0 0 140px rgba(200,0,0,.65)'; setTimeout(() => ($('dmg').style.boxShadow = 'inset 0 0 120px rgba(200,0,0,0)'), 120); }
-  if (attacker && attacker.isPlayer) head ? SND.ding() : SND.hit();
+  if (attacker && attacker.isPlayer) { head ? SND.ding() : SND.hit(); if (target !== attacker) hitMark(head, target.hp <= 0); }
   if (!target.isPlayer && attacker && attacker !== target) { // shot bots turn to the shooter, but still need a moment to react
     const D = DIFF[diff];
     if (target.target !== attacker) { target.react = D.hitReact * (0.8 + Math.random() * 0.4); target.trackT = 0; } else target.react = Math.min(target.react, D.hitReact);
@@ -596,6 +624,8 @@ function kill(v, k, wid, head) {
   if (v.mesh) ART.killBot(v.mesh, k ? yawTo(k.pos, v.pos) - v.yaw : 0);
   if (bomb.state === 'carried' && bomb.carrier === v) dropBomb(v.pos);
   if (k && k !== v) { if (k.team !== v.team) { k.kills++; k.money = Math.min(16000, k.money + (W[wid] ? W[wid].reward : 300)); } else { k.kills--; k.money = Math.max(0, k.money - 3300); } }
+  if (k && k.isPlayer && k !== v && k.team !== v.team) { stats.kills++; if (head) stats.hs++; }
+  if (v.isPlayer) stats.deaths++;
   addFeed(k || v, v, wid, head);
   // teammates of the victim become alert around the death spot
   for (const b of actors) if (!b.isPlayer && b.alive && b.team === v.team && d2(b.pos, v.pos) < 35) { b.alertPos = k ? k.pos.clone() : v.pos.clone(); b.alertT = now; }
@@ -608,7 +638,7 @@ function dropBomb(p) {
 }
 function plantBomb(a) {
   bomb.state = 'planted'; bomb.carrier = null; bomb.timer = BOMB_T; bomb.site = inSite(a.pos); dropBomb(a.pos); bomb.state = 'planted';
-  a.money += 800; center('Bomb has been planted', `Site ${bomb.site}`); tone(1200, 0.5, 0.25, 'sawtooth');
+  a.money += 800; if (a.isPlayer) stats.plants++; center('Bomb has been planted', `Site ${bomb.site}`); tone(1200, 0.5, 0.25, 'sawtooth');
   for (const b of actors) if (!b.isPlayer) { b.path = null; b.goal = null; b.holdT = 0; b.peek = null; }
 }
 // a noise made at p (gunshot, running footsteps) alerts enemy bots in range
@@ -637,10 +667,14 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') switchTo(lastSlot);
   if (e.code === 'KeyR') reload(player);
   if (e.code === 'KeyF') { if (!locked && wpn(player) === 'awp') toggleScope(); else if (!scoped && player.reloadT <= 0) inspectT = 2.2; }
-  if (e.code === 'KeyG' && player.cur === 'primary' && player.primary) { player.primary = null; switchTo('secondary'); }
-  if (e.code === 'KeyG' && bomb.carrier === player) dropBomb(player.pos);
+  if (e.code === 'KeyG') { if (bomb.carrier === player) dropBomb(player.pos); else if (player.cur === 'primary' && player.primary) { player.primary = null; switchTo('secondary'); } }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab') showBoard(false); });
+// v1.4 fix: alt-tabbing (or any focus loss) used to leave keys "held" (running forever, planting, spraying). Release everything,
+// and pause when the tab is hidden in right-click-look mode (pointer lock already pauses on its own)
+function releaseInput() { for (const k in keys) keys[k] = false; mouseDown = false; rmb = false; spaceArmed = false; if (panelOpen('board')) showBoard(false); }
+addEventListener('blur', releaseInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseInput(); if (state !== 'menu' && !paused) togglePause(true); } });
 const cv = $('c');
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('mousedown', (e) => {
@@ -671,12 +705,14 @@ function toggleScope() { const w = wpn(player); scoped = !scoped && !!(W[w] && W
 function reload(a) { const w = wpn(a); const am = a.ammo[w]; if (!W[w] || !W[w].mag || !am || am.mag >= W[w].mag || am.res <= 0 || a.reloadT > 0) return; a.reloadT = W[w].reload; if (a.isPlayer) { SND.reload(); inspectT = 0; if (scoped) toggleScope(); } }
 function togglePause(force) { if (state === 'menu') return; paused = force === true ? true : !paused; $('pause').style.display = paused ? 'block' : 'none'; if (!paused) closeSub(true); if (paused && document.pointerLockElement) document.exitPointerLock(); keys.Space = false; mouseDown = false; }
 $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; if (!fallbackLook) tryLock(); };
-$('quit').onclick = () => { paused = false; $('pause').style.display = 'none'; closeSub(true); state = 'menu'; $('menu').style.display = 'flex'; document.body.classList.add('inmenu'); if (scoped) toggleScope(); };
+$('quit').onclick = () => { paused = false; $('pause').style.display = 'none'; closeSub(true); toMenu(); if (scoped) toggleScope(); };
+// back to the main menu: v1.4 fix, a planted bomb, live grenades and the progress bar no longer stay in the menu backdrop
+function toMenu() { state = 'menu'; $('menu').style.display = 'flex'; document.body.classList.add('inmenu'); releaseInput(); for (const n of nades) if (n.m) ART.removeObj(n.m); nades.length = 0; if (bomb && bomb.mesh) bomb.mesh.visible = false; $('prog').style.display = 'none'; $('buy').style.display = 'none'; feedItems = []; renderFeed(); syncSettingsUI(); }
 
 // settings / controls screens (open from the main menu or the pause menu)
 let subFrom = null;
-const SUBS = ['settings', 'controls', 'skins'];
-function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); }
+const SUBS = ['settings', 'controls', 'skins', 'stats'];
+function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); if (id === 'stats') renderStats(); }
 function closeSub(silent) { SUBS.forEach((k) => ($(k).style.display = 'none')); ART.previewClose(); if (!silent && subFrom === 'pause' && paused) $('pause').style.display = 'block'; subFrom = null; }
 function syncSettingsUI() {
   $('sens').value = settings.sens; $('sensV').textContent = (+settings.sens).toFixed(2);
@@ -687,6 +723,13 @@ function syncSettingsUI() {
   document.querySelectorAll('.dif').forEach((b) => b.classList.toggle('on', +b.dataset.d === settings.diff));
   document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('on', +b.dataset.diff === settings.diff));
   document.querySelectorAll('[data-map]').forEach((b) => b.classList.toggle('on', b.dataset.map === settings.map));
+  $('xhCols').innerHTML = Object.keys(XH_COLORS).map((c) => `<button class="tog xc ${c === settings.xhColor ? 'on' : ''}" data-c="${c}" title="${c}" style="background:${XH_COLORS[c]}"></button>`).join('');
+  $('xhCols').querySelectorAll('.xc').forEach((b) => (b.onclick = () => { settings.xhColor = b.dataset.c; saveSettings(); syncSettingsUI(); }));
+  $('xhSize').value = settings.xhSize; $('xhSizeV').textContent = settings.xhSize; $('xhGap').value = settings.xhGap; $('xhGapV').textContent = settings.xhGap;
+  $('xhDot').textContent = settings.xhDot ? 'ON' : 'OFF'; $('xhDot').classList.toggle('on', settings.xhDot);
+  $('hitmk').textContent = settings.hitmarker ? 'ON' : 'OFF'; $('hitmk').classList.toggle('on', settings.hitmarker);
+  document.querySelectorAll('.mlen').forEach((b) => b.classList.toggle('on', +b.dataset.l === settings.matchLen));
+  document.querySelectorAll('[data-len]').forEach((b) => b.classList.toggle('on', +b.dataset.len === settings.matchLen));
   const md = MAPS && MAPS.list[settings.map]; if (md) $('maptag').textContent = `❀ ${md.name} · ${md.tag} ❀`;
   $('difftip').textContent = DIFF_TIPS[settings.diff] || '';
 }
@@ -731,6 +774,24 @@ $('vol').oninput = (e) => { settings.vol = +e.target.value; if (master) master.g
 $('autobhop').onclick = () => { settings.autobhop = !settings.autobhop; syncSettingsUI(); saveSettings(); };
 $('speedoT').onclick = () => { settings.speedo = !settings.speedo; syncSettingsUI(); saveSettings(); };
 $('setBack').onclick = () => closeSub(); $('ctlBack').onclick = () => closeSub();
+$('xhSize').oninput = (e) => { settings.xhSize = +e.target.value; syncSettingsUI(); saveSettings(); };
+$('xhGap').oninput = (e) => { settings.xhGap = +e.target.value; syncSettingsUI(); saveSettings(); };
+$('xhDot').onclick = () => { settings.xhDot = !settings.xhDot; syncSettingsUI(); saveSettings(); };
+$('hitmk').onclick = () => { settings.hitmarker = !settings.hitmarker; syncSettingsUI(); saveSettings(); };
+// match length applies from the next match (changing it mid-match would move halftime)
+const setLen = (l) => { settings.matchLen = l === 5 ? 5 : 8; saveSettings(); syncSettingsUI(); if (state !== 'menu') hint('Match length applies from the next match', 3); };
+document.querySelectorAll('.mlen').forEach((b) => (b.onclick = () => setLen(+b.dataset.l)));
+document.querySelectorAll('[data-len]').forEach((b) => (b.onclick = () => setLen(+b.dataset.len)));
+$('pStats').onclick = () => openSub('stats'); $('mStats').onclick = () => openSub('stats'); $('stBack').onclick = () => closeSub();
+$('stReset').onclick = () => { if (!window.confirm || window.confirm('Reset all career stats?')) { Object.assign(stats, blankStats()); saveStats(); renderStats(); } };
+function renderStats() {
+  const k = stats.kills, d = stats.deaths, pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '-');
+  const mapRows = Object.keys(MAPS ? MAPS.list : {}).map((id) => { const m = stats.maps[id] || { w: 0, l: 0 }; return `<tr><td>${esc(MAPS.list[id].name)}</td><td>${m.w}W / ${m.l}L</td></tr>`; }).join('');
+  $('statsBody').innerHTML = `<table><tr><td>Matches</td><td>${stats.matches}</td></tr><tr><td>Wins / losses</td><td>${stats.wins} / ${stats.losses} (${pct(stats.wins, stats.matches)})</td></tr>
+  <tr><td>Rounds won / lost</td><td>${stats.roundsWon} / ${stats.roundsLost}</td></tr><tr><td>Kills / deaths</td><td>${k} / ${d} (K/D ${d ? (k / d).toFixed(2) : k ? k.toFixed(2) : '-'})</td></tr>
+  <tr><td>Headshot kills</td><td>${stats.hs} (${pct(stats.hs, k)})</td></tr><tr><td>Bombs planted / defused</td><td>${stats.plants} / ${stats.defuses}</td></tr>
+  <tr><td>Most kills in a match</td><td>${stats.bestKills}</td></tr>${mapRows}</table><div style="opacity:.6;margin-top:8px;font-size:12px">Saved in this browser only. Matches you quit early don't count.</div>`;
+}
 $('pSettings').onclick = () => openSub('settings'); $('pControls').onclick = () => openSub('controls');
 $('mSettings').onclick = () => openSub('settings'); $('mControls').onclick = () => openSub('controls');
 syncSettingsUI();
@@ -762,7 +823,7 @@ function buy(k) {
 function showBoard(on) {
   const b = $('board'); b.style.display = on ? 'block' : 'none'; if (!on) return;
   const rows = (t) => actors.filter((a) => a.team === t).sort((a, b) => b.kills - a.kills).map((a) => `<tr class="${t === 'T' ? 't' : 'ct'}"><td>${esc(a.name)}${a.alive ? '' : ' ✝'}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${a.team === player.team ? '$' + a.money : ''}</td></tr>`).join('');
-  b.innerHTML = `<h2>de_higanbana · Round ${roundNo} · first to 8</h2><table><tr><th>Counter-Terrorists ${score.CT}</th><th>K</th><th>D</th><th>$</th></tr>${rows('CT')}<tr><th>Terrorists ${score.T}</th><th>K</th><th>D</th><th>$</th></tr>${rows('T')}</table>`;
+  b.innerHTML = `<h2>${esc(MAPDEF ? MAPDEF.name : 'de_higanbana')} · Round ${roundNo} · first to ${matchTarget}</h2><table><tr><th>Counter-Terrorists ${score.CT}</th><th>K</th><th>D</th><th>$</th></tr>${rows('CT')}<tr><th>Terrorists ${score.T}</th><th>K</th><th>D</th><th>$</th></tr>${rows('T')}</table>`;
 }
 
 // ------------------------------------------------------------ shooting
@@ -1086,6 +1147,8 @@ function botFight(a, dt, D, wid, w) {
 }
 
 // ------------------------------------------------------------ HUD
+let hmT = 0;
+function hitMark(head, killed) { if (!settings.hitmarker) return; const el = $('hm'); el.classList.toggle('hs', !!(head || killed)); el.style.opacity = '1'; hmT = killed ? 0.35 : 0.18; }
 function center(a, b = '') { $('msg').textContent = a; $('sub').textContent = b; msgT = 3.5; }
 let msgT = 0, hintT = 0;
 function hint(t, s = 3) { $('hint').textContent = t; hintT = s; }
@@ -1102,9 +1165,10 @@ function updateHUD() {
     $('ammo').innerHTML = id === 'knife' ? '<span class="wn">KNIFE</span>' : id === 'he' ? `<span class="wn">HE GRENADE</span> ${player.he}` : `<span class="wn">${w.name.toUpperCase()}</span>${am ? am.mag : 0} <small>| ${am ? am.res : 0}</small>`;
     $('sct').textContent = score.CT; $('st').textContent = score.T;
   }
-  const xs = $('xh').children; const gap = 4 + Math.min(30, (Math.hypot(player.vel.x, player.vel.z) * 2 + player.shots * 2 + (player.onGround ? 0 : 10)));
+  const xs = $('xh').children, L = settings.xhSize, col = XH_COLORS[settings.xhColor] || '#4f4'; const gap = settings.xhGap + Math.min(30, (Math.hypot(player.vel.x, player.vel.z) * 2 + player.shots * 2 + (player.onGround ? 0 : 10)));
   const show = id !== 'awp' && player.alive && state !== 'menu';
-  [[-gap - 8, -1, 8, 2], [gap, -1, 8, 2], [-1, -gap - 8, 2, 8], [-1, gap, 2, 8]].forEach(([x, y, ww, hh], i) => { const s = xs[i].style; s.left = x + 'px'; s.top = y + 'px'; s.width = ww + 'px'; s.height = hh + 'px'; s.display = show ? 'block' : 'none'; });
+  [[-gap - L, -1, L, 2], [gap, -1, L, 2], [-1, -gap - L, 2, L], [-1, gap, 2, L]].forEach(([x, y, ww, hh], i) => { const s = xs[i].style; s.left = x + 'px'; s.top = y + 'px'; s.width = ww + 'px'; s.height = hh + 'px'; s.background = col; s.display = show ? 'block' : 'none'; });
+  { const s = xs[4].style; s.left = '-1.5px'; s.top = '-1.5px'; s.width = '3px'; s.height = '3px'; s.background = col; s.display = show && settings.xhDot ? 'block' : 'none'; }
 }
 const rctx = $('radar').getContext('2d');
 function drawRadar(viewer) {
@@ -1170,7 +1234,7 @@ function frame(t, simDt) {
     } else {
       if (!alive('T')) endRound('CT', 'elim'); else if (!alive('CT')) endRound('T', 'elim'); else if (roundTime <= 0) endRound('CT', 'time');
     }
-  } else if (state === 'post') { stateT -= dt; if (stateT <= 0) { if (matchOver) { state = 'menu'; $('menu').style.display = 'flex'; document.body.classList.add('inmenu'); document.exitPointerLock && document.exitPointerLock(); } else startRound(); } }
+  } else if (state === 'post') { stateT -= dt; if (stateT <= 0) { if (matchOver) { toMenu(); document.exitPointerLock && document.exitPointerLock(); } else startRound(); } }
   const frozen = state === 'freeze';
 
   // player
@@ -1221,7 +1285,7 @@ function frame(t, simDt) {
     } else if (bomb.state === 'planted') {
       const near = d2(player.pos, bomb.pos) < 2.2;
       if (near) hint(`Hold E to defuse${player.kit ? ' (kit: 5s)' : ' (10s)'}`, 0.2);
-      if (keys.KeyE && near) { player.defuseT += dt; const need = player.kit ? 5 : 10; prog = player.defuseT / need; player.vel.set(0, player.vel.y, 0); if (player.defuseT >= need && state === 'live') { bomb.state = 'defused'; player.money += 300; endRound('CT', 'defuse'); } } else player.defuseT = 0;
+      if (keys.KeyE && near) { player.defuseT += dt; const need = player.kit ? 5 : 10; prog = player.defuseT / need; player.vel.set(0, player.vel.y, 0); if (player.defuseT >= need && state === 'live') { bomb.state = 'defused'; player.money += 300; stats.defuses++; endRound('CT', 'defuse'); } } else player.defuseT = 0;
     }
     $('prog').style.display = prog > 0 ? 'block' : 'none'; $('prog').firstChild.style.width = Math.min(100, prog * 100) + '%';
   } else { $('prog').style.display = 'none'; }
@@ -1273,6 +1337,7 @@ function frame(t, simDt) {
   $('clock').textContent = bomb.state === 'planted' && state === 'live' ? '💣' : `${Math.floor(tt / 60)}:${String(Math.floor(tt % 60)).padStart(2, '0')}`;
   msgT -= dt; if (msgT <= 0) { $('msg').textContent = ''; $('sub').textContent = ''; }
   hintT -= dt; if (hintT <= 0) $('hint').textContent = '';
+  if (hmT > 0) { hmT -= dt; if (hmT <= 0) $('hm').style.opacity = '0'; }
   feedItems.forEach((f) => (f.t -= dt)); if (feedItems.length && feedItems[feedItems.length - 1].t <= 0) { feedItems.pop(); renderFeed(); }
   if ($('buy').style.display === 'block' && !canBuy()) toggleBuy(false);
   updateHUD(); if (!simMode) drawRadar(viewer);

@@ -1,4 +1,4 @@
-// HIGANBANA STRIKE v1.2 - art module: procedural textures, map dressing, models, viewmodels, effects, HUD art.
+// HIGANBANA STRIKE v1.4 - art module: procedural textures, map dressing, models, viewmodels, effects, HUD art.
 (function () {
 'use strict';
 window.HGBArt = { init };

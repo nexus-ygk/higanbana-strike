@@ -1,8 +1,28 @@
-# higanbana-strike
+# Higanbana Strike
 
-Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz
+**Play it online: https://nexus-ygk.github.io/higanbana-strike/**
 
-Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step). All art is procedural.
+Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. 5v5 bomb defusal against bots on three maps, with Source-style bhop and air strafing, a buy menu, skins and career stats.
+
+## Play / download
+- **Online:** open the link above in Chrome, Edge or Firefox (needs WebGL). Click the game to capture the mouse.
+- **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download **Source code (zip)** from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
+
+Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step). All art is procedural. Changes per version are in [CHANGELOG.md](CHANGELOG.md).
+
+## Features
+- Three maps (de_higanbana, de_dustline, de_mirador), T or CT side, Easy / Normal / Hard bots
+- Bomb plant and defuse, buy menu (pistols, SMG, shotgun, rifles, AWP, armor, HE, kit), money and loss bonus, halftime side swap
+- Source movement: 100 Hz tick, bhop, air strafing, crouch jumps, speedometer
+- 12 gun finishes and 3 knife finishes with a 3D preview
+- Custom crosshair, hit markers, match length (first to 5 or 8) and career stats (v1.4)
+
+## v1.4
+- **Career stats**: a new **Stats** screen (main menu and pause menu) tracks matches, wins/losses, rounds, kills, deaths, K/D, headshot %, bombs planted/defused, most kills in a match and wins per map. Saved in your browser; a Reset button clears it.
+- **Crosshair editor** in Settings: 6 colors, size, gap and an optional center dot (the gap still opens up while you move, jump and spray).
+- **Hit markers**: a white X when your shot lands, red for headshots and kills (toggle in Settings).
+- **Match length**: pick **First to 5** (halftime after 4 rounds) or **First to 8** (halftime after 7, as before) in the main menu or Settings.
+- Fixes: keys no longer stay held after alt-tabbing (you used to keep running, spraying or planting); the game pauses when the tab is hidden in right-click-look mode; **G** with the bomb now drops only the bomb (it used to throw away your rifle too, which can't be picked back up); the scoreboard shows the map you're on instead of always "de_higanbana"; quitting to the menu clears a planted bomb, live grenades and the buy/progress bars from the menu backdrop.
 
 ## v1.3
 - **Three maps, picked in the main menu** (saved in settings): **de_higanbana** (the original), and two new original layouts inspired by the clan's favourite classics. **de_dustline**: long A with long doors and a pit, short A up a catwalk from mid, mid doors, upper and lower tunnels into B, CT spawn between the sites. **de_mirador**: A ramp, palace and connector into A, top mid with a window room, short and apartments into B, market from CT spawn to B. All geometry is new and procedural (no copied assets). Every map has A/B bomb sites, T and CT spawns and buy zones, and a bot nav grid with its own waypoints and CT hold spots. Map data lives in the new `maps.js`; switching maps rebuilds the world in place.
