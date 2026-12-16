@@ -13,7 +13,8 @@ if (!THREE || !hasGL || !window.HGBArt) {
   document.body.appendChild(m);
   return;
 }
-const VERSION = 'v2.0';
+const VERSION = 'v2.1.0';
+const DEBUG = /[?&]debug\b/.test(location.search);
 
 // ------------------------------------------------------------ settings (storage may be blocked in a sandboxed iframe)
 // v1.3 key (adds the map choice); v1.2 and v1.1 settings are still read (and migrated on the next save) so nothing is lost
@@ -43,7 +44,6 @@ const blankStats = () => ({ matches: 0, wins: 0, losses: 0, roundsWon: 0, rounds
 const stats = blankStats();
 try { const s = JSON.parse(window.localStorage.getItem(STATS_KEY) || '{}'); if (s && typeof s === 'object') for (const k in stats) if (typeof s[k] === typeof stats[k]) stats[k] = s[k]; } catch (e) { /* no storage */ }
 function saveStats() { try { window.localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* no storage: stats last this visit */ } }
-function saveSkins() { try { window.localStorage.setItem(SKINS_KEY, JSON.stringify(equippedSkins)); } catch (e) { /* no storage */ } }
 // v2.0 credits + inventory (fake in-game currency, earned by playing; nothing is ever bought with real money)
 const INV_KEY = 'hgb_strike_inv_v20';
 const inv = { credits: 500, items: [], opened: 0, earned: 0, last: null, nextUid: 1 };
@@ -51,8 +51,19 @@ let storageOk = true;
 try { const s = JSON.parse(window.localStorage.getItem(INV_KEY) || 'null'); if (s && typeof s === 'object') { for (const k in inv) if (typeof s[k] === typeof inv[k]) inv[k] = s[k]; if (!Array.isArray(inv.items)) inv.items = []; inv.items = inv.items.filter((it) => it && typeof it.w === 'string' && typeof it.f === 'string' && skinFits(it.w, it.f)); } } catch (e) { storageOk = false; }
 // finishes equipped in v1.2-v1.4 (when every finish was free) are kept: they go into the inventory once
 for (const w in equippedSkins) if (!inv.items.some((it) => it.w === w && it.f === equippedSkins[w])) inv.items.push({ uid: inv.nextUid++, w, f: equippedSkins[w], legacy: true });
+// v2.1: every item carries its own float (wear) and pattern seed. v2.0 items get a random roll once, then it is saved.
+let migrated21 = 0;
+for (const it of inv.items) { if (typeof it.uid !== 'number') it.uid = inv.nextUid++; if (typeof it.float !== 'number' || typeof it.seed !== 'number') { const r = SKINS ? SKINS.roll(it.f) : { float: 0.25, seed: 0 }; it.float = r.float; it.seed = r.seed; migrated21++; } }
+// equipped items are stored per weapon by item uid; the renderer gets a skin key (finish@float@seed) per weapon
+const EQUIP_KEY = 'hgb_strike_equip_v21';
+const equipUid = {};
+try { const s = JSON.parse(window.localStorage.getItem(EQUIP_KEY) || 'null'); if (s && typeof s === 'object') { for (const w in s) if (inv.items.some((it) => it.uid === s[w] && it.w === w)) equipUid[w] = s[w]; } else for (const w in equippedSkins) { const it = inv.items.find((x) => x.w === w && x.f === equippedSkins[w]); if (it) equipUid[w] = it.uid; } } catch (e) { /* no storage */ }
+function itemKey(it) { return SKINS && SKINS.keyOf ? SKINS.keyOf(it.f, it.float, it.seed) : it.f; }
+function syncEquipped() { for (const k in equippedSkins) delete equippedSkins[k]; for (const w in equipUid) { const it = inv.items.find((x) => x.uid === equipUid[w]); if (it) equippedSkins[w] = itemKey(it); else delete equipUid[w]; } }
+syncEquipped();
+function saveEquip() { try { window.localStorage.setItem(EQUIP_KEY, JSON.stringify(equipUid)); window.localStorage.setItem(SKINS_KEY, JSON.stringify(Object.fromEntries(Object.entries(equippedSkins).map(([w, k]) => [w, k.split('@')[0]])))); } catch (e) { /* no storage */ } }
 function saveInv() { try { window.localStorage.setItem(INV_KEY, JSON.stringify(inv)); } catch (e) { storageOk = false; /* sandboxed: inventory lasts this visit */ } }
-saveInv();
+saveInv(); if (migrated21) saveEquip();
 
 // ------------------------------------------------------------ UI
 const css = `
@@ -153,6 +164,17 @@ body.inmenu .hud,body.inmenu #scope{display:none!important}
 #award h3{margin:0 0 8px;color:#ffd24a}#award td{padding:2px 12px 2px 0}#award td:last-child{text-align:right;color:#fff}
 #mCredits{color:#ffd24a;margin-left:10px;font-size:14px}
 .sk .cnt{display:block;font-size:10px;opacity:.7}
+#market{width:min(1000px,96vw);max-height:94vh;overflow:auto}
+#mkTabs{display:flex;gap:6px;margin:6px 0 10px}#mkTabs button{background:#2a2016;color:#ffdca0;border:1px solid #5a4428;padding:6px 14px;cursor:pointer;border-radius:3px;font:inherit;font-size:13px}#mkTabs button.on{background:#4a3a20;border-color:#c8102e;color:#fff}
+.mrow{display:grid;grid-template-columns:64px 1fr 120px 92px 220px;gap:10px;align-items:center;background:#1c1612;border:1px solid #3a2c1c;border-left:4px solid var(--rc);border-radius:3px;padding:6px 8px;margin-bottom:5px;font-size:12px;color:#e8d8b8}
+.mrow img{width:64px;height:36px;object-fit:cover;border-radius:2px;display:block}.mrow .nm{color:#fff;font-size:13px}.mrow .pr{color:#ffd24a;font-size:14px;text-align:right}
+.mrow .act{display:flex;gap:5px;justify-content:flex-end;align-items:center}.mrow .act input{width:70px;background:#120d0b;color:#fff;border:1px solid #5a4428;padding:4px;font:inherit;font-size:12px}
+.mrow .act button{background:#3a2a18;color:#ffdca0;border:1px solid #7a5a2c;padding:4px 8px;cursor:pointer;border-radius:2px;font:inherit;font-size:12px}.mrow .act button:disabled{opacity:.4;cursor:default}
+.mrow svg{display:block}.up{color:#5c5}.dn{color:#e55}
+#mkList{max-height:58vh;overflow:auto;padding-right:4px}
+#mkToast{position:fixed;left:50%;top:12%;transform:translateX(-50%);background:rgba(18,14,12,.94);border:1px solid #7a5a2c;border-radius:6px;padding:8px 16px;color:#ffd24a;display:none;z-index:30;font-size:14px}
+#inspInfo{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);background:rgba(0,0,0,.55);border-radius:4px;padding:6px 14px;color:#e8d8b8;font-size:13px;text-align:center;display:none;pointer-events:none;z-index:4}
+@media (max-width:760px){.mrow{grid-template-columns:56px 1fr 80px}.mrow svg{display:none}.mrow .act{grid-column:span 3}}
 
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
@@ -173,7 +195,7 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="prog" class="hud"><i></i></div>
 <div id="buy" class="panel"></div>
 <div id="board" class="panel"></div>
-<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Inventory</div><div class="row" id="pShop">Shop · cases</div><div class="row" id="pStats">Stats</div><div class="row" id="quit">Quit to menu</div></div>
+<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Inventory</div><div class="row" id="pShop">Shop · cases</div><div class="row" id="pMarket">Market</div><div class="row" id="pStats">Stats</div><div class="row" id="quit">Quit to menu</div></div>
 <div id="settings" class="panel"><h2>SETTINGS</h2>
  <div class="set"><span>Mouse sensitivity</span><input type="range" id="sens" min="0.3" max="5" step="0.05"><b id="sensV"></b></div>
  <div class="set"><span>Field of view</span><input type="range" id="fov" min="75" max="100" step="1"><b id="fovV"></b></div>
@@ -211,9 +233,14 @@ document.body.insertAdjacentHTML('beforeend', `
 </div>
 <div id="stats" class="panel"><h2>CAREER STATS</h2><div id="statsBody"></div><button class="pbtn" id="stBack">Back</button> <button class="pbtn" id="stReset">Reset stats</button></div>
 <div id="shop" class="panel"><h2>SHOP · WEAPON CASES</h2><div id="shopHead"></div><div class="cases" id="cases"></div>
- <div style="opacity:.65;margin-top:10px;font-size:12px">Credits are a fake in-game currency earned by finishing matches. There is no real money in Higanbana Strike: nothing can be bought, sold or traded.</div>
+ <div style="opacity:.65;margin-top:10px;font-size:12px">Credits are a fake in-game currency earned by finishing matches. There is no real money in Higanbana Strike: credits can't be bought or cashed out, and items only sell for credits on the in-game Market.</div>
  <button class="pbtn" id="shBack">Back</button> <button class="pbtn" id="shInv">Inventory</button>
 </div>
+<div id="market" class="panel"><h2>MARKET</h2><div id="mkHead"></div><div id="mkTabs"><button data-t="buy">Buy</button><button data-t="sell">Sell</button><button data-t="mine">My listings</button><button data-t="log">History</button></div><div id="mkList"></div>
+ <div style="opacity:.65;margin-top:8px;font-size:12px">Fake in-game credits only. Sales pay the price minus a 5% market fee. Listings near the market price sell within seconds; asks more than 12% over market don't sell. Prices drift each day.</div>
+ <button class="pbtn" id="mkBack">Back</button> <button class="pbtn" id="mkInv">Inventory</button>
+</div>
+<div id="mkToast"></div><div id="inspInfo"></div>
 <div id="reelBox"><div id="reelWin"><div id="reelMark"></div><div id="reel"></div></div><div id="reelRes"></div></div>
 <div id="award"></div>
 <div id="skins" class="panel"><h2>INVENTORY · EQUIP SKINS</h2>
@@ -229,7 +256,7 @@ document.body.insertAdjacentHTML('beforeend', `
  <div class="difftip" id="difftip"></div>
  <div class="grp"><label>Length</label><button data-len="5">First to 5</button><button data-len="8">First to 8</button></div>
  <div class="grp"><button id="play">PLAY</button><span id="mCredits"></span></div>
- <div class="sub2"><button id="mShop">Shop</button><button id="mSkins">Inventory</button><button id="mSettings">Settings</button><button id="mControls">Controls</button><button id="mStats">Stats</button></div>
+ <div class="sub2"><button id="mShop">Shop</button><button id="mMarket">Market</button><button id="mSkins">Inventory</button><button id="mSettings">Settings</button><button id="mControls">Controls</button><button id="mStats">Stats</button></div>
  <div id="ver">${VERSION}</div>
 </div>`);
 const $ = (id) => document.getElementById(id);
@@ -317,7 +344,7 @@ const grid = new Uint8Array(MAXW * MAXH).fill(WALL);
 const G = (x, z) => (x < 0 || z < 0 || x >= GW || z >= GH) ? WALL : grid[z * GW + x];
 const carve = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) grid[z * GW + x] = FLOOR; };
 const SITES = {}, SPAWN = {};
-let MAPDEF = null, MAP_WALL_H = WALL_H;
+let MAPDEF = null, MAP_WALL_H = WALL_H, MAP_CEIL = Infinity;
 // v2.0: per-cell raised floor heights (solid platforms / terraces), stairs and props, all collision boxes in `props`
 const cellH = new Float32Array(MAXW * MAXH);
 const stairCells = new Set();
@@ -325,7 +352,7 @@ const PKINDS = (window.HGBMaps && window.HGBMaps.KINDS) || {};
 const bboxOf = (rows, chars) => { let b = null; rows.forEach((r, z) => { for (let x = 0; x < r.length; x++) if (chars.indexOf(r[x]) >= 0) { if (!b) b = { x0: x, z0: z, x1: x, z1: z }; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); } }); return b; };
 // fills the collision grid from a map definition (the art is built separately by ART.setMap)
 function loadMapGrid(M) {
-  MAPDEF = M; GW = M.gw; GH = M.gh; grid.fill(WALL); cellH.fill(0); stairCells.clear(); MAP_WALL_H = M.wallH || WALL_H;
+  MAPDEF = M; GW = M.gw; GH = M.gh; grid.fill(WALL); cellH.fill(0); stairCells.clear(); MAP_WALL_H = M.wallH || WALL_H; MAP_CEIL = M.ceil || Infinity;
   props.length = 0; propCells.clear();
   let sites = M.sites, spawn = M.spawn;
   if (M.ascii) {
@@ -346,7 +373,46 @@ function loadMapGrid(M) {
   for (const st of M.stairs || []) for (const s of stairSteps(st)) addProp(s);
   for (const st of M.stairs || []) stairCells.add(st[1] * GW + st[0]);
   // props with collision
-  for (const b of M.boxes || []) { const k = PKINDS[b[2]]; if (!k) continue; const r = propRect(b, k); addProp({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: k.h, kind: k.mat === 'crate' ? 'crate' : k.mat === 'metal' ? 'metal' : 'stone' }); }
+  for (const b of M.boxes || []) { const k = PKINDS[b[2]]; if (!k) continue; const r = propRect(b, k); const y0 = b[5] || 0; addProp({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: k.h + y0, y0, kind: k.mat === 'crate' ? 'crate' : k.mat === 'metal' ? 'metal' : 'stone' });
+    // v2.1 stacked kinds: a lower step block so the top can be climbed (crate2l = 2 crates side by side, one stacked)
+    if (k.step) { const rs = propRect([b[0] + Math.cos(b[3] || 0) * k.step.off / S, b[1] - Math.sin(b[3] || 0) * k.step.off / S, 0, b[3]], { w: k.step.w, d: k.d }); addProp({ x0: rs.x0, z0: rs.z0, x1: rs.x1, z1: rs.z1, h: k.step.h, y0: 0, kind: 'crate' }); } }
+  // v2.1 catwalk decks [cx0, cz0, cx1, cz1, h]: 0.2 m slabs at height h with open space beneath (cell rects, fractional allowed)
+  for (const d of M.decks || []) addProp({ x0: d[0] * S, z0: d[1] * S, x1: (d[2] + 1) * S, z1: (d[3] + 1) * S, h: d[4], y0: d[4] - 0.2, kind: d[5] === 'stone' ? 'stone' : 'metal', deck: true });
+  deckDetails(M);
+}
+// v2.1 deck railings (on open edges, except stair tops and ledges you can jump up from) and support posts (open corners).
+// Railings block movement (you can jump over them) but not bullets; posts block both. art.js draws both from DECKPARTS.
+const DECKPARTS = { rails: [], posts: [] };
+function deckDetails(M) {
+  DECKPARTS.rails.length = 0; DECKPARTS.posts.length = 0;
+  for (const d of M.decks || []) {
+    const h = d[4], inD = (x, z) => (M.decks || []).some((e) => Math.abs(e[4] - h) < 0.3 && x >= e[0] && x <= e[2] && z >= e[1] && z <= e[3]);
+    const stairTop = (x, z, dx, dz) => (M.stairs || []).some((st) => st[0] === x && st[1] === z && Math.abs(st[4] - h) < 0.35 && ((st[2] === 'n' && dz === 1) || (st[2] === 's' && dz === -1) || (st[2] === 'e' && dx === -1) || (st[2] === 'w' && dx === 1)));
+    for (let z = d[1]; z <= d[3]; z++) for (let x = d[0]; x <= d[2]; x++) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, nz = z + dz; if (G(nx, nz) === WALL || inD(nx, nz)) continue;
+      // the neighbour cell's floor sits just below the deck (a ledge): leave it open
+      if (h - cellH[nz * GW + nx] <= 1.3 && cellH[nz * GW + nx] > 0) continue;
+      if (stairTop(nx, nz, dx, dz)) continue;
+      const ex = dx ? (dx > 0 ? (x + 1) * S - 0.06 : x * S + 0.06) : null, ez = dz ? (dz > 0 ? (z + 1) * S - 0.06 : z * S + 0.06) : null;
+      const r = dx ? { x0: ex - 0.04, x1: ex + 0.04, z0: z * S, z1: (z + 1) * S } : { x0: x * S, x1: (x + 1) * S, z0: ez - 0.04, z1: ez + 0.04 };
+      DECKPARTS.rails.push(Object.assign({ h0: h, along: dx ? 'z' : 'x' }, r));
+      addProp(Object.assign({}, r, { y0: h, h: h + 1.05, kind: 'metal', noShot: true, noStand: true }));
+    }
+    // support posts at open corners of the deck rectangle (and every 2 cells along long open edges)
+    const cx = [], cz = []; for (let x = d[0]; x <= d[2] + 1; x += (x === d[2] + 1 ? 1 : 2)) cx.push(x); if (cx[cx.length - 1] !== d[2] + 1) cx.push(d[2] + 1);
+    for (let z = d[1]; z <= d[3] + 1; z += (z === d[3] + 1 ? 1 : 2)) cz.push(z); if (cz[cz.length - 1] !== d[3] + 1) cz.push(d[3] + 1);
+    const edgePts = [];
+    for (const x of cx) { edgePts.push([x, d[1]]); edgePts.push([x, d[3] + 1]); } for (const z of cz) { edgePts.push([d[0], z]); edgePts.push([d[2] + 1, z]); }
+    const seen = new Set();
+    for (const [x, z] of edgePts) {
+      const k = x + ',' + z; if (seen.has(k)) continue; seen.add(k);
+      // skip corners touching a wall (the deck hangs on the wall there)
+      if (G(x - 1, z - 1) === WALL || G(x, z - 1) === WALL || G(x - 1, z) === WALL || G(x, z) === WALL) continue;
+      const px = Math.min(Math.max(x * S, d[0] * S + 0.15), (d[2] + 1) * S - 0.15), pz = Math.min(Math.max(z * S, d[1] * S + 0.15), (d[3] + 1) * S - 0.15);
+      DECKPARTS.posts.push({ x: px, z: pz, h: h - 0.2 });
+      addProp({ x0: px - 0.09, x1: px + 0.09, z0: pz - 0.09, z1: pz + 0.09, y0: 0, h: h - 0.2, kind: 'metal', noStand: true });
+    }
+  }
 }
 // a stairs cell [cx, cz, dir, h0, h1] split into steps (rise <= 0.3 m) that climb toward dir
 function stairSteps(st) {
@@ -369,14 +435,25 @@ const siteCenter = (k) => new THREE.Vector3((SITES[k].x0 + SITES[k].x1 + 1) / 2 
 const cellC = (cx, cz) => new THREE.Vector3(cx * S + S / 2, 0, cz * S + S / 2);
 const walk = (x, z) => G(x, z) === FLOOR;
 
-// props (planters, barrels, platforms, stairs, cars...) registered here and by art.js: axis-aligned solid boxes {x0,z0,x1,z1,h}
+// props (planters, barrels, platforms, stairs, cars...) registered here and by art.js: axis-aligned solid boxes {x0,z0,x1,z1,h,y0}
+// v2.1: a prop is solid from y0 (default 0) up to h, so catwalk decks (y0 > 0) have walkable space beneath them
 const props = []; const propCells = new Map();
-function addProp(p) { props.push(p); for (let cz = Math.floor(p.z0 / S); cz <= Math.floor(p.z1 / S); cz++) for (let cx = Math.floor(p.x0 / S); cx <= Math.floor(p.x1 / S); cx++) { const k = cz * GW + cx; if (!propCells.has(k)) propCells.set(k, []); propCells.get(k).push(p); } }
-// the tallest prop under (x,z) (v2.0: props overlap on stairs/platforms, so take the max, not the first)
+function addProp(p) { if (p.y0 == null) p.y0 = 0; props.push(p); for (let cz = Math.floor(p.z0 / S); cz <= Math.floor(p.z1 / S); cz++) for (let cx = Math.floor(p.x0 / S); cx <= Math.floor(p.x1 / S); cx++) { const k = cz * GW + cx; if (!propCells.has(k)) propCells.set(k, []); propCells.get(k).push(p); } }
+const BODY_H = 1.78, DUCK_BODY_H = 1.22, HEAD_ROOM = 1.85;
+// the highest prop top under (x,z) that feet at height y can stand on (at most one step above y); y omitted = the highest of all
 let propHit = null;
-function propH(x, z) { propHit = null; const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (!l) return 0; let h = 0; for (const p of l) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.h > h) { h = p.h; propHit = p; } return h; }
-function propAt(x, z) { propH(x, z); return propHit; }
-function groundAt(x, z) { let h = G(Math.floor(x / S), Math.floor(z / S)) === CRATE ? CRATE_H : 0; const p = propH(x, z); if (p > h) h = p; return h; }
+function propH(x, z, y) {
+  propHit = null; const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (!l) return 0;
+  const lim = y == null ? 1e9 : y + 0.45 + 0.001; let h = 0;
+  for (const p of l) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.h > h && p.h <= lim && !p.noStand) { h = p.h; propHit = p; }
+  return h;
+}
+function propAt(x, z, y) { propH(x, z, y); return propHit; }
+// a prop occupying height y at (x,z) (bullets, line of sight)
+function propSolid(x, z, y) { const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (!l) return null; for (const p of l) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && y < p.h && y >= p.y0 && !p.noShot) return p; return null; }
+// lowest prop underside above y at (x,z) (head room under decks); Infinity if open (the map ceiling counts too)
+function ceilAt(x, z, y) { let c = MAP_CEIL; const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (l) for (const p of l) if (p.y0 > y + 0.05 && p.y0 < c && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) c = p.y0; return c; }
+function groundAt(x, z, y) { let h = G(Math.floor(x / S), Math.floor(z / S)) === CRATE ? CRATE_H : 0; const p = propH(x, z, y); if (p > h) h = p; return h; }
 
 // line of sight / bullet march: returns distance to first solid hit; hitN/hitKind describe the surface
 const hitN = new THREE.Vector3(); let hitKind = 'none';
@@ -392,11 +469,12 @@ function traceSolid(o, d, max) {
       else if (cx !== pcx) hitN.set(-Math.sign(d.x), 0, 0); else hitN.set(0, 0, -Math.sign(d.z));
       return t;
     }
+    if (y > MAP_CEIL) { hitN.set(0, -1, 0); hitKind = 'wall'; return t; }
     if (y < 9.5) {
-      const ph = propH(x, z);
-      if (ph > 0 && y < ph) {
-        const p = propHit; hitKind = p.kind === 'metal' ? 'metal' : p.kind === 'crate' ? 'crate' : 'wall';
-        if (py >= ph) hitN.set(0, 1, 0); else if (px < p.x0 || px > p.x1) hitN.set(-Math.sign(d.x), 0, 0); else hitN.set(0, 0, -Math.sign(d.z));
+      const p = propSolid(x, z, y);
+      if (p) {
+        hitKind = p.kind === 'metal' ? 'metal' : p.kind === 'crate' ? 'crate' : 'wall';
+        if (py >= p.h) hitN.set(0, 1, 0); else if (py < p.y0) hitN.set(0, -1, 0); else if (px < p.x0 || px > p.x1) hitN.set(-Math.sign(d.x), 0, 0); else hitN.set(0, 0, -Math.sign(d.z));
         return t;
       }
     }
@@ -453,8 +531,8 @@ function physFriction(v, dt) {
 }
 // world: { floorH(x,z) -> highest walkable surface under the hull, blocked(x,z,y) -> bool }
 function pmove(a, wish, wishspeed, dt, jump, world) {
-  const v = a.vel, p = a.pos;
-  let fh = world.floorH(p.x, p.z);
+  const v = a.vel, p = a.pos, y0 = p.y, body = a.ducked ? DUCK_BODY_H : BODY_H;
+  let fh = world.floorH(p.x, p.z, p.y);
   let onG = p.y <= fh + 0.02 && v.y <= 0.01, jumped = false;
   if (onG && jump) { v.y = JUMP_V; onG = false; jumped = true; } // jump before friction: no ground friction on the landing frame
   if (onG) { physFriction(v, dt); physAccel(v, wish, wishspeed, ACCEL, dt); v.y = 0; }
@@ -462,11 +540,13 @@ function pmove(a, wish, wishspeed, dt, jump, world) {
   // swept horizontal move with substeps (no hard speed cap)
   const n = Math.max(1, Math.ceil(Math.hypot(v.x, v.z) * dt / 0.25)), h = dt / n;
   for (let i = 0; i < n; i++) {
-    const nx = p.x + v.x * h; if (!world.blocked(nx, p.z, p.y)) p.x = nx; else v.x = 0;
-    const nz = p.z + v.z * h; if (!world.blocked(p.x, nz, p.y)) p.z = nz; else v.z = 0;
+    const nx = p.x + v.x * h; if (!world.blocked(nx, p.z, p.y, body)) p.x = nx; else v.x = 0;
+    const nz = p.z + v.z * h; if (!world.blocked(p.x, nz, p.y, body)) p.z = nz; else v.z = 0;
   }
   p.y += v.y * dt;
-  fh = world.floorH(p.x, p.z);
+  // v2.1: heads bump the underside of catwalk decks and the map ceiling
+  if (v.y > 0) { const c = world.ceilH(p.x, p.z, y0); if (p.y + body > c) { p.y = Math.max(y0, c - body); v.y = 0; } }
+  fh = world.floorH(p.x, p.z, Math.max(y0, p.y));
   if (p.y < fh) { p.y = fh; if (v.y < 0) v.y = 0; }
   const landed = !onG && p.y <= fh + 0.02 && v.y <= 0.01;
   a.onGround = p.y <= fh + 0.02 && v.y <= 0.01;
@@ -476,80 +556,116 @@ function pmove(a, wish, wishspeed, dt, jump, world) {
 // the player's movement runs at a fixed 100 Hz tick (like a 100-tick Source server) so bhop / air-strafe gains don't depend on frame rate
 const TICK = 1 / 100;
 const world = {
-  floorH(x, z) { let h = 0; for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) { const g = groundAt(x + ox, z + oz); if (g > h) h = g; } return h; },
-  blocked(x, z, y) {
-    for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) {
-      const c = G(Math.floor((x + ox) / S), Math.floor((z + oz) / S));
+  floorH(x, z, y) { let h = 0; for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) { const g = groundAt(x + ox, z + oz, y); if (g > h) h = g; } return h; },
+  // a hull with feet at y and height `body` overlaps a wall, a crate or a prop it can't step onto
+  blocked(x, z, y, body, rad) {
+    const top = y + (body || BODY_H), R = rad || RAD;
+    for (const ox of [-R, 0, R]) for (const oz of [-R, 0, R]) { if (!rad && (!ox || !oz)) continue;
+      const px = x + ox, pz = z + oz, c = G(Math.floor(px / S), Math.floor(pz / S));
       if (c === WALL) return true; if (c === CRATE && y < CRATE_H - STEP) return true;
-      const ph = propH(x + ox, z + oz); if (ph && y < ph - STEP) return true;
+      const l = propCells.get(Math.floor(pz / S) * GW + Math.floor(px / S));
+      if (l) for (const p of l) if (px >= p.x0 && px <= p.x1 && pz >= p.z0 && pz <= p.z1 && y < p.h - STEP && top > p.y0) return true;
     }
-    return false;
-  }
+    return top > MAP_CEIL;
+  },
+  ceilH(x, z, y) { let c = Infinity; for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) { const k = ceilAt(x + ox, z + oz, y); if (k < c) c = k; } return c; }
 };
-// ------------------------------------------------------------ v2.0 navigation: per-map waypoint graph on a 1 m lattice
-// Built from the collision world when a map loads, so it follows every height level: raised floors, terraces, stairs,
-// catwalks, prop tops. A node is a 1 m square the player hull fits on; an edge climbs at most one step (0.45 m) or drops
-// up to 3.6 m; diagonals need both side edges. Bots path with A* and string-pull the result.
-const NS = 3, NV = S / NS; let NW = 0, NH = 0;
-let nodeH = new Float32Array(0), nodeOK = new Uint8Array(0), nodeEdge = new Uint8Array(0);
+// ------------------------------------------------------------ v2.1 navigation: per-map waypoint graph on a 1 m lattice, two layers
+// Built from the collision world when a map loads, so it follows every height level: raised floors, terraces, stairs, prop tops
+// and (v2.1) catwalk decks with walkable space beneath them. Each 1 m lattice square holds up to two nodes: the lowest surface the
+// hull fits on (layer 0) and the highest distinct one above it (layer 1, e.g. a deck over a corridor). Edges climb one step
+// (0.45 m), drop up to 3.6 m, or (v2.1) are jump links up to 1.3 m onto boxes and ledges. Diagonals need both side edges.
+const NS = 3, NV = S / NS, NL = 2, JUMP_UP = 1.3, NAV_RAD = 0.4; let NW = 0, NH = 0, NC = 0;
+let nodeH = new Float32Array(0), nodeOK = new Uint8Array(0), nodeEdge = new Uint8Array(0), nodeUp = new Uint8Array(0), nodeJump = new Uint8Array(0);
 const NDIR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function nodeXZ(i) { return [(i % NW + 0.5) * NV, (((i / NW) | 0) + 0.5) * NV]; }
-function nodeOf(x, z) { const nx = Math.floor(x / NV), nz = Math.floor(z / NV); return nx < 0 || nz < 0 || nx >= NW || nz >= NH ? -1 : nz * NW + nx; }
+function nodeXZ(i) { const c = i % NC; return [(c % NW + 0.5) * NV, (((c / NW) | 0) + 0.5) * NV]; }
+function nodeCell(x, z) { const nx = Math.floor(x / NV), nz = Math.floor(z / NV); return nx < 0 || nz < 0 || nx >= NW || nz >= NH ? -1 : nz * NW + nx; }
+// the node under (x,z) for feet at height h: the highest one at most a step above h (else the lowest)
+function nodeAt(x, z, h) {
+  const c = nodeCell(x, z); if (c < 0) return -1; let best = -1, bh = -1e9, low = -1;
+  for (let l = 0; l < NL; l++) { const j = c + l * NC; if (!nodeOK[j]) continue; if (low < 0) low = j; if (nodeH[j] <= h + STEP + 0.02 && nodeH[j] > bh) { bh = nodeH[j]; best = j; } }
+  return best >= 0 ? best : low;
+}
+const nodeOf = (x, z) => nodeAt(x, z, 0);
+function edgeTarget(i, k) { const c = i % NC, cx = c % NW, cz = (c / NW) | 0; return (cz + NDIR[k][1]) * NW + cx + NDIR[k][0] + ((nodeUp[i] >> k) & 1) * NC; }
 function buildNav() {
-  NW = GW * NS; NH = GH * NS; const N = NW * NH;
-  nodeH = new Float32Array(N); nodeOK = new Uint8Array(N); nodeEdge = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
-    const [x, z] = nodeXZ(i), c = G(Math.floor(x / S), Math.floor(z / S)); if (c !== FLOOR) continue;
-    const h = world.floorH(x, z); nodeH[i] = h; if (!world.blocked(x, z, h + 0.02)) nodeOK[i] = 1;
+  NW = GW * NS; NH = GH * NS; NC = NW * NH; const N = NC * NL;
+  nodeH = new Float32Array(N); nodeOK = new Uint8Array(N); nodeEdge = new Uint8Array(N); nodeUp = new Uint8Array(N); nodeJump = new Uint8Array(N);
+  // nodes keep a margin from props and walls (NAV_RAD > hull radius) so bots don't clip corners between lattice points
+  const fits = (x, z, fh) => !world.blocked(x, z, fh + 0.02, BODY_H, NAV_RAD) && world.ceilH(x, z, fh) - fh >= HEAD_ROOM;
+  for (let c = 0; c < NC; c++) {
+    const x = (c % NW + 0.5) * NV, z = (((c / NW) | 0) + 0.5) * NV, g = G(Math.floor(x / S), Math.floor(z / S)); if (g === WALL) continue;
+    // candidate surfaces: the cell floor plus every prop top near this point
+    const cand = [g === CRATE ? CRATE_H : 0], l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S));
+    if (l) for (const p of l) if (!p.noStand && x >= p.x0 - RAD && x <= p.x1 + RAD && z >= p.z0 - RAD && z <= p.z1 + RAD) cand.push(p.h);
+    const hs = [];
+    for (const sH of cand) { const fh = world.floorH(x, z, sH); if (fh < sH - 0.01 || hs.some((h) => Math.abs(h - fh) < 0.3)) continue; if (fits(x, z, fh)) hs.push(fh); }
+    if (!hs.length) continue; hs.sort((a, b) => a - b);
+    nodeH[c] = hs[0]; nodeOK[c] = 1;
+    if (hs.length > 1 && hs[hs.length - 1] - hs[0] > 0.5) { nodeH[c + NC] = hs[hs.length - 1]; nodeOK[c + NC] = 1; }
   }
-  const ok = (ha, x, z) => { const hm = world.floorH(x, z); return hm - ha <= STEP + 0.02 && !world.blocked(x, z, Math.max(ha, hm) + 0.02); };
+  // an edge from height ha toward a neighbour at height hb, checked at the shared border (xm,zm): 0 = no, 1 = walk/drop, 2 = jump
+  const edgeKind = (ha, hb, xm, zm, xa, za) => {
+    const up = hb - ha; if (up > JUMP_UP || -up > 3.6) return 0;
+    const hm = world.floorH(xm, zm, Math.max(ha, hb)), rise = hm - ha;
+    if (rise > JUMP_UP + 0.02 || world.blocked(xm, zm, Math.max(ha, hm) + 0.02)) return 0;
+    const jump = up > STEP + 0.02 || rise > STEP + 0.02;
+    if (jump && world.ceilH(xa, za, ha) - ha < HEAD_ROOM + 1.2) return 0; // room to jump at the take-off spot
+    return jump ? 2 : 1;
+  };
   for (let i = 0; i < N; i++) {
-    if (!nodeOK[i]) continue; const nx = i % NW, nz = (i / NW) | 0, ha = nodeH[i], [x, z] = nodeXZ(i); let m = 0;
+    if (!nodeOK[i]) continue; const c = i % NC, nx = c % NW, nz = (c / NW) | 0, ha = nodeH[i], [x, z] = nodeXZ(i);
     for (let k = 0; k < 4; k++) {
-      const jx = nx + NDIR[k][0], jz = nz + NDIR[k][1]; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue; const j = jz * NW + jx;
-      if (!nodeOK[j]) continue; const hb = nodeH[j]; if (hb - ha > STEP + 0.02 || ha - hb > 3.6) continue;
-      if (!ok(ha, x + NDIR[k][0] * NV * 0.5, z + NDIR[k][1] * NV * 0.5)) continue;
-      m |= 1 << k;
+      const jx = nx + NDIR[k][0], jz = nz + NDIR[k][1]; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue;
+      let best = -1, bestKind = 0, bestScore = 1e9;
+      for (let L = 0; L < NL; L++) {
+        const j = jz * NW + jx + L * NC; if (!nodeOK[j]) continue; const hb = nodeH[j];
+        const kind = edgeKind(ha, hb, x + NDIR[k][0] * NV * 0.5, z + NDIR[k][1] * NV * 0.5, x, z); if (!kind) continue;
+        const score = (kind === 2 ? 10 : 0) + (hb < ha - STEP ? 5 + (ha - hb) : Math.abs(hb - ha)); // prefer level walking, then jumps, then drops
+        if (score < bestScore) { bestScore = score; best = L; bestKind = kind; }
+      }
+      if (best < 0) continue;
+      nodeEdge[i] |= 1 << k; if (best) nodeUp[i] |= 1 << k; if (bestKind === 2) nodeJump[i] |= 1 << k;
     }
-    nodeEdge[i] = m;
   }
-  for (let i = 0; i < N; i++) { // diagonals: both orthogonal moves possible from here and into the target
-    if (!nodeOK[i]) continue; const nx = i % NW, nz = (i / NW) | 0;
+  for (let i = 0; i < N; i++) { // diagonals: both orthogonal routes exist, are not jumps, and end on the same node
+    if (!nodeOK[i]) continue;
     for (let k = 4; k < 8; k++) {
-      const dx = NDIR[k][0], dz = NDIR[k][1], kx = dx > 0 ? 0 : 1, kz = dz > 0 ? 2 : 3;
-      if (!(nodeEdge[i] & (1 << kx)) || !(nodeEdge[i] & (1 << kz))) continue;
-      const jx = nx + dx, jz = nz + dz, j = jz * NW + jx, ix = nz * NW + jx, iz = jz * NW + nx;
-      if (!nodeOK[j] || !(nodeEdge[ix] & (1 << kz)) || !(nodeEdge[iz] & (1 << kx))) continue;
-      const hb = nodeH[j], ha = nodeH[i]; if (hb - ha > STEP + 0.02 || ha - hb > 3.6) continue;
-      nodeEdge[i] |= 1 << k;
+      const dx = NDIR[k][0], dz = NDIR[k][1], kx = dx > 0 ? 0 : 1, kz = dz > 0 ? 2 : 3, e = nodeEdge[i], jm = nodeJump[i];
+      if (!(e & (1 << kx)) || !(e & (1 << kz)) || (jm & (1 << kx)) || (jm & (1 << kz))) continue;
+      const ix = edgeTarget(i, kx), iz = edgeTarget(i, kz);
+      if (!(nodeEdge[ix] & (1 << kz)) || !(nodeEdge[iz] & (1 << kx)) || (nodeJump[ix] & (1 << kz)) || (nodeJump[iz] & (1 << kx))) continue;
+      const j1 = edgeTarget(ix, kz), j2 = edgeTarget(iz, kx); if (j1 !== j2) continue;
+      const hb = nodeH[j1], ha = nodeH[i]; if (hb - ha > STEP + 0.02 || ha - hb > 3.6) continue;
+      nodeEdge[i] |= 1 << k; if (j1 >= NC) nodeUp[i] |= 1 << k;
     }
   }
 }
 // nearest usable node to a point (prefers the same height)
 function nearNode(x, z, y) {
-  const c = nodeOf(x, z); if (c >= 0 && nodeOK[c] && nodeEdge[c] && (y == null || Math.abs(nodeH[c] - y) < 1)) return c;
+  const c0 = nodeAt(x, z, y == null ? 0 : y); if (c0 >= 0 && nodeEdge[c0] && (y == null || Math.abs(nodeH[c0] - y) < 1)) return c0;
   const nx = Math.floor(x / NV), nz = Math.floor(z / NV); let best = -1, bd = 1e9;
-  for (let r = 1; r <= 5 && best < 0; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-    const jx = nx + dx, jz = nz + dz; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue; const j = jz * NW + jx;
-    if (!nodeOK[j] || !nodeEdge[j]) continue; const d = dx * dx + dz * dz + (y == null ? 0 : Math.abs(nodeH[j] - y) * 4); if (d < bd) { bd = d; best = j; }
+  for (let r = 0; r <= 5 && best < 0; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const jx = nx + dx, jz = nz + dz; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue;
+    for (let L = 0; L < NL; L++) { const j = jz * NW + jx + L * NC; if (!nodeOK[j] || !nodeEdge[j]) continue; const d = dx * dx + dz * dz + (y == null ? L * 0.5 : Math.abs(nodeH[j] - y) * 4); if (d < bd) { bd = d; best = j; } }
   }
-  return best >= 0 ? best : c;
+  return best >= 0 ? best : c0;
 }
 let navG = null, navF = null, navFrom = null, navStamp = null, navClosed = null, navGen = 0;
 function astar(s, t) {
-  const N = NW * NH; if (!navG || navG.length !== N) { navG = new Float32Array(N); navF = new Float32Array(N); navFrom = new Int32Array(N); navStamp = new Uint32Array(N); navClosed = new Uint32Array(N); }
+  const N = NC * NL; if (!navG || navG.length !== N) { navG = new Float32Array(N); navF = new Float32Array(N); navFrom = new Int32Array(N); navStamp = new Uint32Array(N); navClosed = new Uint32Array(N); }
   navGen++; const heap = [];
-  const tx = t % NW, tz = (t / NW) | 0, hcost = (i) => { const dx = Math.abs(i % NW - tx), dz = Math.abs(((i / NW) | 0) - tz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  const tc = t % NC, tx = tc % NW, tz = (tc / NW) | 0, hcost = (i) => { const c = i % NC, dx = Math.abs(c % NW - tx), dz = Math.abs(((c / NW) | 0) - tz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
   const push = (i) => { heap.push(i); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (navF[heap[p]] <= navF[i]) break; heap[k] = heap[p]; k = p; } heap[k] = i; };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && navF[heap[c + 1]] < navF[heap[c]]) c++; if (navF[heap[c]] >= navF[last]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
   navStamp[s] = navGen; navG[s] = 0; navF[s] = hcost(s); navFrom[s] = -1; push(s);
   let n = 0;
-  while (heap.length && n++ < 200000) {
+  while (heap.length && n++ < 300000) {
     const c = pop(); if (navClosed[c] === navGen) continue; navClosed[c] = navGen; if (c === t) break;
-    const m = nodeEdge[c], cx = c % NW, cz = (c / NW) | 0;
+    const m = nodeEdge[c];
     for (let k = 0; k < 8; k++) {
-      if (!(m & (1 << k))) continue; const j = (cz + NDIR[k][1]) * NW + cx + NDIR[k][0];
-      const g = navG[c] + (k < 4 ? 1 : 1.414) + Math.max(0, nodeH[j] - nodeH[c]) * 0.6;
+      if (!(m & (1 << k))) continue; const j = edgeTarget(c, k);
+      const g = navG[c] + (k < 4 ? 1 : 1.414) + Math.max(0, nodeH[j] - nodeH[c]) * 0.6 + ((nodeJump[c] >> k) & 1) * 3;
       if (navStamp[j] === navGen && g >= navG[j]) continue;
       navStamp[j] = navGen; navG[j] = g; navF[j] = g + hcost(j); navFrom[j] = c; push(j);
     }
@@ -557,33 +673,39 @@ function astar(s, t) {
   if (navStamp[t] !== navGen) return null;
   const out = []; for (let c = t; c >= 0; c = navFrom[c]) out.push(c); return out.reverse();
 }
-// can a bot walk straight from node a to node b (samples the lattice; climbs one step at a time, any drop allowed)
+// can a bot walk straight from node a to node b (samples the lattice at the bot's current height; climbs one step at a time, any drop allowed)
 function walkLine(a, b) {
   const [ax, az] = nodeXZ(a), [bx, bz] = nodeXZ(b), L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.4); let h = nodeH[a];
   const px = -(bz - az) / (L || 1) * 0.3, pz = (bx - ax) / (L || 1) * 0.3;
   for (let i = 1; i <= n; i++) {
     const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
-    for (const o of [0, 1, -1]) { const j = nodeOf(x + px * o, z + pz * o); if (j < 0 || !nodeOK[j]) return false; if (!o) { if (nodeH[j] - h > STEP + 0.02) return false; h = nodeH[j]; } else if (nodeH[j] - h > STEP + 0.02) return false; }
+    for (const o of [0, 1, -1]) { const j = nodeAt(x + px * o, z + pz * o, h); if (j < 0 || !nodeOK[j] || nodeH[j] - h > STEP + 0.02) return false; if (!o) h = nodeH[j]; }
   }
-  return true;
+  return Math.abs(h - nodeH[b]) < 0.3;
 }
-// world path (array of {x,y,z}) from a position to a target position; null if unreachable
+// world path (array of {x,y,z,jump}) from a position to a target position; null if unreachable. jump = climb onto a box/ledge
 function navPath(from, to) {
   if (!NW) return null;
   const s = nearNode(from.x, from.z, from.y), t = nearNode(to.x, to.z, to.y); if (s < 0 || t < 0) return null;
   const p = astar(s, t); if (!p) return null;
   const out = []; let i = 0;
-  while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 14); while (j > i + 1 && !walkLine(p[i], p[j])) j--; const [x, z] = nodeXZ(p[j]); out.push({ x, y: nodeH[p[j]], z }); i = j; }
+  while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 14); while (j > i + 1 && !walkLine(p[i], p[j])) j--; const [x, z] = nodeXZ(p[j]); out.push({ x, y: nodeH[p[j]], z, jump: nodeH[p[j]] - nodeH[p[i]] > STEP + 0.02 }); i = j; }
   if (!out.length) { const [x, z] = nodeXZ(t); out.push({ x, y: nodeH[t], z }); }
   return out;
+}
+// goal position for a cell: the deck/high layer when there is one and `high` (0..1 chance), else the floor
+function goalPos(cell, high) {
+  const v = cellC(cell[0], cell[1]); const c = nodeCell(v.x, v.z);
+  if (c >= 0 && nodeOK[c + NC] && Math.random() < (high || 0)) v.y = nodeH[c + NC]; else if (c >= 0 && nodeOK[c]) v.y = nodeH[c];
+  return v;
 }
 const pathLen = (a) => { if (!a.path || !a.path.length) return 0; let L = d2(a.pos, a.path[0]); for (let i = 1; i < a.path.length; i++) L += d2(a.path[i - 1], a.path[i]); return L; };
 // a random reachable cover node near `a` that has no line of sight to `from`
 function findCover(a, from) {
-  const c = nearNode(a.pos.x, a.pos.z, a.pos.y); if (c < 0) return null; const cx = c % NW, cz = (c / NW) | 0, fe = eye(from); let best = null, bd = 1e9;
+  const c = nearNode(a.pos.x, a.pos.z, a.pos.y); if (c < 0) return null; const cc = c % NC, cx = cc % NW, cz = (cc / NW) | 0, fe = eye(from); let best = null, bd = 1e9;
   for (let k = 0; k < 40; k++) {
     const jx = cx + Math.round((Math.random() * 2 - 1) * 8), jz = cz + Math.round((Math.random() * 2 - 1) * 8); if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue;
-    const j = jz * NW + jx; if (!nodeOK[j] || !nodeEdge[j]) continue; const [x, z] = nodeXZ(j), y = nodeH[j];
+    const j = jz * NW + jx + (Math.random() < 0.5 ? NC : 0); if (!nodeOK[j] || !nodeEdge[j]) continue; const [x, z] = nodeXZ(j), y = nodeH[j];
     if (los(new THREE.Vector3(x, y + 1.5, z), fe)) continue; const d = Math.hypot(x - a.pos.x, z - a.pos.z) + Math.abs(y - a.pos.y) * 2; if (d > 9 || d < 1.2) continue;
     if (d < bd) { bd = d; best = new THREE.Vector3(x, y, z); }
   }
@@ -603,7 +725,7 @@ function setDuck(a, want) {
   if (want === a.ducked) return;
   if (want) { if (!a.onGround) { a.pos.y += DUCK_LIFT; a.eyeH -= DUCK_LIFT; } a.ducked = true; }
   else {
-    if (!a.onGround) { const fh = world.floorH(a.pos.x, a.pos.z); if (a.pos.y - DUCK_LIFT < fh) return; a.pos.y -= DUCK_LIFT; a.eyeH += DUCK_LIFT; }
+    if (!a.onGround) { const fh = world.floorH(a.pos.x, a.pos.z, a.pos.y); if (a.pos.y - DUCK_LIFT < fh) return; if (world.ceilH(a.pos.x, a.pos.z, a.pos.y) < a.pos.y - DUCK_LIFT + BODY_H) return; a.pos.y -= DUCK_LIFT; a.eyeH += DUCK_LIFT; }
     a.ducked = false;
   }
 }
@@ -634,7 +756,7 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const validMap = (id) => (MAPS && MAPS.list[id] ? id : 'higanbana');
 loadMapGrid(MAPS.get(validMap(settings.map)));
-const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, dims: () => ({ GW, GH }), S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W, cellH, stairSteps, propRect, KINDS: PKINDS });
+const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, dims: () => ({ GW, GH }), S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W, cellH, stairSteps, propRect, KINDS: PKINDS, DECKPARTS });
 // build (or rebuild) the selected map: collision grid + art; bots/actors are rebuilt by setupMatch
 function useMap(id) {
   id = validMap(id); if (id === curMap) return;
@@ -738,7 +860,7 @@ function startRound() {
     a.crouch = false; a.ducked = false; a.eyeH = STAND_EYE; a.onGround = true; a.alertPos = null; a.alertT = -99;
     for (const id in a.ammo) a.ammo[id] = { mag: W[id].mag, res: W[id].res };
     const sc = cells[a.team].pop() || randCell(SPAWN[a.team]); a.pos.copy(cellC(sc[0], sc[1])).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6));
-    a.pos.y = groundAt(a.pos.x, a.pos.z);
+    a.pos.y = groundAt(a.pos.x, a.pos.z, 1.5);
     { const mc = cellC(GW / 2, GH / 2); a.yaw = yawTo(a.pos, mc) + (Math.random() - 0.5) * 1.2; } a.pitch = 0;
     if (a.isPlayer) { prevPos.copy(a.pos); physAcc = 0; recoilPitch = 0; recoilYaw = 0; }
     a.cur = a.primary ? 'primary' : 'secondary';
@@ -836,7 +958,7 @@ function kill(v, k, wid, head) {
   if (v.isPlayer) { spectIdx = 0; center('You died', 'Click to spectate a teammate'); if (scoped) toggleScope(); }
 }
 function dropBomb(p) {
-  bomb.state = 'dropped'; bomb.carrier = null; bomb.pos.copy(p); bomb.pos.y = groundAt(p.x, p.z);
+  bomb.state = 'dropped'; bomb.carrier = null; bomb.pos.copy(p); bomb.pos.y = groundAt(p.x, p.z, p.y + 0.1);
   if (!bomb.mesh) bomb.mesh = ART.makeBomb();
   bomb.mesh.position.copy(bomb.pos); bomb.mesh.visible = true;
 }
@@ -916,8 +1038,8 @@ function toMenu() { state = 'menu'; $('menu').style.display = 'flex'; document.b
 
 // settings / controls screens (open from the main menu or the pause menu)
 let subFrom = null;
-const SUBS = ['settings', 'controls', 'skins', 'stats', 'shop'];
-function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); if (id === 'stats') renderStats(); if (id === 'shop') renderShop(); }
+const SUBS = ['settings', 'controls', 'skins', 'stats', 'shop', 'market'];
+function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); if (id === 'stats') renderStats(); if (id === 'shop') renderShop(); if (id === 'market') renderMarket(); }
 function closeSub(silent) { SUBS.forEach((k) => ($(k).style.display = 'none')); ART.previewClose(); if (!silent && subFrom === 'pause' && paused) $('pause').style.display = 'block'; subFrom = null; }
 function syncSettingsUI() {
   $('sens').value = settings.sens; $('sensV').textContent = (+settings.sens).toFixed(2);
@@ -954,28 +1076,43 @@ function openSkins() {
   if (!ART.previewOpen(cv2)) cv2.dataset.flat = '1';
   renderSkins();
 }
-function ownedFor(wid) { const m = {}; for (const it of inv.items) if (it.w === wid) m[it.f] = (m[it.f] || 0) + 1; return m; }
+const fmtF = (f) => (+f).toFixed(4);
+function wearOf(it) { return SKINS && SKINS.wear ? SKINS.wear(it.float) : { key: '', name: '' }; }
+function patOf(it) { return SKINS && SKINS.pattern ? SKINS.pattern(it.f, it.seed) : { tier: null, fade: null, mult: 1 }; }
+function itemTitle(it) { const d = SKINS.item(it.w + ':' + it.f); return `${W[it.w].name} | ${d ? d.name : it.f}`; }
+function itemMeta(it, long) { const w = wearOf(it), p = patOf(it); return `${long ? w.name : w.key} · Float ${long ? (+it.float).toFixed(6) : fmtF(it.float)} · Seed ${it.seed}${p.fade != null ? ` · ${p.fade}% Fade` : ''}${p.tier ? ` · <b style="color:#ffd24a">★ ${esc(p.tier)}</b>` : ''}`; }
+let skSel = null;
 function renderSkins() {
   $('skTabs').innerHTML = SKIN_WEAPONS.map((id) => { const n = inv.items.filter((it) => it.w === id).length; return `<div class="tab ${id === skinTab ? 'on' : ''}" data-w="${id}">${esc(W[id].name)} <span style="opacity:.55">(${n})</span><small>${esc(skinLabel(id))}</small></div>`; }).join('');
-  $('skTabs').querySelectorAll('.tab').forEach((t) => (t.onclick = () => { skinTab = t.dataset.w; renderSkins(); }));
-  const cur = equippedSkins[skinTab] || '', owned = ownedFor(skinTab), list = SKINS.forWeapon(skinTab).filter((sk) => owned[sk.id]);
-  const card = (sid, name, rar, n) => { const R2 = rar ? SKINS.RARITY[rar] : { name: 'Stock', color: '#6a6a6a' };
-    return `<div class="sk ${sid === cur ? 'on' : ''}" data-s="${sid}" style="--rc:${R2.color}" title="${esc(name)} · ${esc(R2.name)}">${sid ? `<img src="${SKINS.swatch(sid)}" alt="">` : '<div class="none"></div>'}${esc(name)}<span class="r">${esc(R2.name)}</span>${n > 1 ? `<span class="cnt">x${n}</span>` : ''}</div>`; };
-  $('skGrid').innerHTML = card('', 'Default', null) + list.map((sk) => card(sk.id, sk.name, sk.rarity, owned[sk.id])).join('') + (list.length ? '' : `<div style="opacity:.7;font-size:12px;align-self:center;grid-column:span 3">No ${esc(W[skinTab].name)} skins yet. Earn credits by playing matches and open cases in the Shop.</div>`);
-  $('skGrid').querySelectorAll('.sk').forEach((c) => (c.onclick = () => equipSkin(skinTab, c.dataset.s)));
-  const sk = cur && SKINS.get(cur), rr = sk ? SKINS.RARITY[sk.rarity] : null;
-  $('skName').innerHTML = `${esc(W[skinTab].name)} <span style="opacity:.6">|</span> <b style="color:${rr ? rr.color : '#ccc'}">${esc(sk ? sk.name : 'Default')}</b>${rr ? ` <span style="font-size:12px;color:${rr.color}">· ${esc(rr.name)}</span>` : ''} <span style="float:right;color:#ffd24a;font-size:13px">◆ ${inv.credits} credits · ${inv.items.length} items</span>`;
-  const cv2 = $('skPrev');
-  if (cv2.dataset.flat) { const g2 = cv2.getContext('2d'); if (g2) { g2.clearRect(0, 0, cv2.width, cv2.height); const c = sk && SKINS.canvas(cur, 256); if (c) { g2.fillStyle = g2.createPattern(c, 'repeat'); g2.fillRect(cv2.width * 0.15, cv2.height * 0.35, cv2.width * 0.7, cv2.height * 0.3); } } }
-  else ART.previewSet(skinTab, cur || null);
+  $('skTabs').querySelectorAll('.tab').forEach((t) => (t.onclick = () => { skinTab = t.dataset.w; skSel = null; renderSkins(); }));
+  const curUid = equipUid[skinTab] || 0;
+  const list = inv.items.filter((it) => it.w === skinTab).sort((a, b) => (SKINS.RARITY[SKINS.get(b.f).rarity].order - SKINS.RARITY[SKINS.get(a.f).rarity].order) || a.f.localeCompare(b.f) || a.float - b.float);
+  const R0 = { name: 'Stock', color: '#6a6a6a' };
+  const card = (it) => { if (!it) return `<div class="sk ${!curUid ? 'on' : ''}" data-u="0" style="--rc:${R0.color}" title="Default"><div class="none"></div>Default<span class="r">Stock</span></div>`;
+    const sk = SKINS.get(it.f), R2 = SKINS.RARITY[sk.rarity], w = wearOf(it), p = patOf(it);
+    return `<div class="sk ${it.uid === curUid ? 'on' : ''}" data-u="${it.uid}" style="--rc:${R2.color}" title="${esc(sk.name)} · ${esc(w.name)} · float ${(+it.float).toFixed(6)} · seed ${it.seed}"><img src="${SKINS.swatch(itemKey(it))}" alt="">${esc(sk.name)}<span class="r">${w.key} · ${fmtF(it.float)}</span><span class="cnt">#${it.seed}${p.fade != null ? ' · ' + p.fade + '%' : ''}${p.tier ? ' ★' : ''}</span></div>`; };
+  $('skGrid').innerHTML = card(null) + list.map(card).join('') + (list.length ? '' : `<div style="opacity:.7;font-size:12px;align-self:center;grid-column:span 3">No ${esc(W[skinTab].name)} skins yet. Earn credits by playing matches, open cases in the Shop or buy one on the Market.</div>`);
+  $('skGrid').querySelectorAll('.sk').forEach((c) => (c.onclick = () => equipItem(skinTab, +c.dataset.u)));
+  const cur = inv.items.find((it) => it.uid === curUid), sk = cur && SKINS.get(cur.f), rr = sk ? SKINS.RARITY[sk.rarity] : null;
+  $('skName').innerHTML = `${esc(W[skinTab].name)} <span style="opacity:.6">|</span> <b style="color:${rr ? rr.color : '#ccc'}">${esc(sk ? sk.name : 'Default')}</b>${rr ? ` <span style="font-size:12px;color:${rr.color}">· ${esc(rr.name)}</span>` : ''} <span style="float:right;color:#ffd24a;font-size:13px">◆ ${inv.credits} credits · ${inv.items.length} items</span>` +
+    (cur ? `<div style="font-size:12px;opacity:.85;margin-top:4px">${itemMeta(cur, true)} · market ◆ ${SKINS.price(cur)}</div>` : '');
+  const cv2 = $('skPrev'), key = cur ? itemKey(cur) : null;
+  if (cv2.dataset.flat) { const g2 = cv2.getContext('2d'); if (g2) { g2.clearRect(0, 0, cv2.width, cv2.height); const c = key && SKINS.canvas(key, 256); if (c) { g2.fillStyle = g2.createPattern(c, 'repeat'); g2.fillRect(cv2.width * 0.15, cv2.height * 0.35, cv2.width * 0.7, cv2.height * 0.3); } } }
+  else ART.previewSet(skinTab, key);
 }
-function equipSkin(wid, sid) {
-  if (sid && skinFits(wid, sid) && inv.items.some((it) => it.w === wid && it.f === sid)) equippedSkins[wid] = sid; else delete equippedSkins[wid];
-  saveSkins(); ART.setSkins(equippedSkins); if (panelOpen('skins')) renderSkins();
+function equipItem(wid, uid) {
+  const it = uid && inv.items.find((x) => x.uid === uid && x.w === wid);
+  if (it) equipUid[wid] = it.uid; else delete equipUid[wid];
+  syncEquipped(); saveEquip(); ART.setSkins(equippedSkins); if (panelOpen('skins')) renderSkins();
 }
+// v2.0 API kept for tests: equip the lowest-float owned item of that finish
+function equipSkin(wid, sid) { const it = sid && inv.items.filter((x) => x.w === wid && x.f === sid).sort((a, b) => a.float - b.float)[0]; equipItem(wid, it ? it.uid : 0); }
+function removeItem(uid) { const i = inv.items.findIndex((x) => x.uid === uid); if (i < 0) return null; const it = inv.items.splice(i, 1)[0]; if (equipUid[it.w] === uid) { delete equipUid[it.w]; syncEquipped(); saveEquip(); ART.setSkins(equippedSkins); } return it; }
+// inspect (F): name, wear, float and seed of the equipped item on screen while the inspect animation plays
+function inspectInfo() { const w = wpn(player), uid = equipUid[w], it = uid && inv.items.find((x) => x.uid === uid); if (!W[w]) return ''; if (!it) return `<b>${esc(W[w].name)}</b> | Default`; const sk = SKINS.get(it.f); return `<b style="color:${SKINS.RARITY[sk.rarity].color}">${esc(itemTitle(it))}</b><br>${itemMeta(it, true)}`; }
 // ---- v2.0 shop: buy a case with credits, open it on a CS-style spinning reel
 function rarColor(r) { return SKINS.RARITY[r] ? SKINS.RARITY[r].color : '#888'; }
-function itemCard(it) { return `<div class="ri" style="--rc:${rarColor(it.rarity)}"><img src="${SKINS.swatch(it.f)}" alt="">${esc(W[it.w].name)}<b>${esc(it.name)}</b></div>`; }
+function itemCard(it) { return `<div class="ri" style="--rc:${rarColor(it.rarity)}"><img src="${SKINS.swatch(it.key || it.f)}" alt="">${esc(W[it.w].name)}<b>${esc(it.name)}</b></div>`; }
 function renderShop() {
   if (!SKINS || !SKINS.CASES) { $('cases').innerHTML = '<div style="opacity:.7">The shop could not be loaded.</div>'; return; }
   const L = inv.last;
@@ -995,7 +1132,8 @@ let reelBusy = false;
 function buyCase(id, fast) {
   const c = SKINS && SKINS.CASES.find((x) => x.id === id); if (!c || reelBusy || inv.credits < c.price) return null;
   inv.credits -= c.price; inv.opened++;
-  const won = SKINS.openCase(id), item = { uid: inv.nextUid++, w: won.w, f: won.f }; inv.items.push(item); saveInv();
+  const won0 = SKINS.openCase(id), rl = SKINS.roll(won0.f), item = { uid: inv.nextUid++, w: won0.w, f: won0.f, float: rl.float, seed: rl.seed }; inv.items.push(item); saveInv();
+  const won = Object.assign({}, won0, { key: itemKey(item) });
   const pool = SKINS.caseItems(c), strip = [], WIN = 46;
   for (let i = 0; i < 56; i++) strip.push(i === WIN ? won : (Math.random() < 0.35 ? pool[Math.floor(Math.random() * pool.length)] : SKINS.openCase(id)));
   const box = $('reelBox'), reel = $('reel'); box.style.display = 'flex'; $('reelRes').innerHTML = `<div style="opacity:.7">Opening ${esc(c.name)}...</div>`;
@@ -1005,9 +1143,9 @@ function buyCase(id, fast) {
   const done = () => {
     if (!reelBusy) return; reelBusy = false; clearInterval(tick);
     const R2 = SKINS.RARITY[won.rarity];
-    $('reelRes').innerHTML = `<div class="nm" style="color:${R2.color}">${esc(W[won.w].name)} | ${esc(won.name)}</div><div class="rr" style="color:${R2.color}">${esc(R2.name)}</div><button class="pbtn" id="rEquip">Equip</button> <button class="pbtn" id="rAgain">Open another</button> <button class="pbtn" id="rClose">Close</button>`;
+    $('reelRes').innerHTML = `<div class="nm" style="color:${R2.color}">${esc(W[won.w].name)} | ${esc(won.name)}</div><div class="rr" style="color:${R2.color}">${esc(R2.name)}</div><div style="font-size:13px;margin:-4px 0 10px;color:#e8d8b8">${itemMeta(item, true)} · market ◆ ${SKINS.price(item)}</div><button class="pbtn" id="rEquip">Equip</button> <button class="pbtn" id="rAgain">Open another</button> <button class="pbtn" id="rClose">Close</button>`;
     tone(won.rarity === 'gold' || won.rarity === 'covert' ? 1320 : 880, 0.35, 0.2, 'triangle');
-    $('rEquip').onclick = () => { equipSkin(won.w, won.f); closeReel(); };
+    $('rEquip').onclick = () => { equipItem(item.w, item.uid); closeReel(); };
     $('rAgain').onclick = () => { closeReel(); buyCase(id); };
     $('rClose').onclick = closeReel;
   };
@@ -1032,6 +1170,91 @@ function awardCredits(won, mvp) {
 $('skBack').onclick = () => closeSub();
 $('pSkins').onclick = () => openSub('skins'); $('mSkins').onclick = () => openSub('skins');
 $('pShop').onclick = () => openSub('shop'); $('mShop').onclick = () => openSub('shop'); $('shBack').onclick = () => closeSub(); $('shInv').onclick = () => openSub('skins');
+
+// ---- v2.1 market: sell items for fake credits (5% fee), list at your own ask, buy from bot listings. Saved in localStorage.
+const MKT_KEY = 'hgb_strike_market_v21', MKT_FEE = 0.05, MKT_MAXR = 1.12;
+const mkt = { day: -1, bot: [], mine: [], log: [], nextLid: 1 };
+try { const s = JSON.parse(window.localStorage.getItem(MKT_KEY) || 'null'); if (s && typeof s === 'object') for (const k in mkt) if (typeof s[k] === typeof mkt[k]) mkt[k] = s[k]; } catch (e) { /* no storage */ }
+function saveMarket() { try { window.localStorage.setItem(MKT_KEY, JSON.stringify(mkt)); } catch (e) { /* sandboxed */ } }
+function seededRand(n) { let x = (n >>> 0) || 1; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; }
+function botListings() { // 24 bot listings per day, the same for the whole day; bought ones stay gone until tomorrow
+  const day = SKINS.dayIndex();
+  if (mkt.day === day && mkt.bot.length) return mkt.bot;
+  const r = seededRand(day * 7919 + 17), pool = SKINS.ITEMS, W8 = { consumer: 30, industrial: 24, milspec: 20, restricted: 12, classified: 7, covert: 4, gold: 2 };
+  const tot = pool.reduce((n, it) => n + W8[it.rarity], 0); mkt.bot = []; mkt.day = day;
+  for (let i = 0; i < 24; i++) {
+    let x = r() * tot, pick = pool[0]; for (const it of pool) { x -= W8[it.rarity]; if (x <= 0) { pick = it; break; } }
+    const rl = SKINS.roll(pick.f, r), item = { w: pick.w, f: pick.f, float: rl.float, seed: rl.seed };
+    mkt.bot.push({ lid: 'b' + day + '_' + i, item, price: Math.max(1, Math.round(SKINS.price(item) * (0.97 + r() * 0.16))) });
+  }
+  saveMarket(); return mkt.bot;
+}
+function mlog(txt, cr) { mkt.log.unshift({ t: Date.now(), txt, cr }); mkt.log.length = Math.min(mkt.log.length, 40); }
+function toast(msg) { const el = $('mkToast'); el.innerHTML = msg; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = 'none'), 3500); }
+function quickSell(uid) {
+  const it = inv.items.find((x) => x.uid === uid); if (!it) return 0;
+  const pay = Math.floor(SKINS.price(it) * (1 - MKT_FEE)); removeItem(uid); inv.credits += pay; mlog(`Quick sold ${itemTitle(it)} (${wearOf(it).key} ${fmtF(it.float)})`, pay);
+  saveInv(); saveMarket(); renderMarketIfOpen(); return pay;
+}
+// time to sell grows as the ask climbs over market: ~3 s at or under market, ~25 s at +12%; above that it never sells
+function sellDelay(ask, mp) { const r = ask / mp; return r > MKT_MAXR ? null : 3000 + Math.max(0, r - 0.9) / (MKT_MAXR - 0.9) * 22000; }
+function listItem(uid, ask) {
+  ask = Math.round(+ask); const it = inv.items.find((x) => x.uid === uid); if (!it || !(ask >= 1)) return null;
+  removeItem(uid); const mp = SKINS.price(it), d = sellDelay(ask, mp), L = { lid: 'm' + mkt.nextLid++, item: it, ask, at: Date.now(), sellAt: d == null ? 0 : Date.now() + d };
+  mkt.mine.push(L); mlog(`Listed ${itemTitle(it)} at ◆ ${ask}`, 0); saveInv(); saveMarket(); renderMarketIfOpen(); return L;
+}
+function cancelListing(lid) { const i = mkt.mine.findIndex((l) => l.lid === lid); if (i < 0) return false; const L = mkt.mine.splice(i, 1)[0]; inv.items.push(L.item); mlog(`Cancelled listing: ${itemTitle(L.item)}`, 0); saveInv(); saveMarket(); renderMarketIfOpen(); return true; }
+function buyListing(lid) {
+  const i = botListings().findIndex((l) => l.lid === lid); if (i < 0) return null; const L = mkt.bot[i]; if (inv.credits < L.price) return null;
+  inv.credits -= L.price; mkt.bot.splice(i, 1); const item = Object.assign({ uid: inv.nextUid++ }, L.item); inv.items.push(item);
+  mlog(`Bought ${itemTitle(item)} (${wearOf(item).key} ${fmtF(item.float)})`, -L.price); saveInv(); saveMarket(); renderMarketIfOpen(); return item;
+}
+function marketTick() { // pay out listings whose sale time has passed (also catches up after a reload)
+  let sold = 0; const t = Date.now();
+  for (let i = mkt.mine.length - 1; i >= 0; i--) { const L = mkt.mine[i]; if (L.sellAt && L.sellAt <= t) { const pay = Math.floor(L.ask * (1 - MKT_FEE)); inv.credits += pay; mkt.mine.splice(i, 1); mlog(`Sold ${itemTitle(L.item)} for ◆ ${L.ask}`, pay); sold++; toast(`Sold ${esc(itemTitle(L.item))} · +◆ ${pay}`); } }
+  if (sold) { saveInv(); saveMarket(); renderMarketIfOpen(); syncSettingsUI(); }
+  return sold;
+}
+setInterval(marketTick, 1000);
+function spark(vals) {
+  const w = 120, h = 30, mn = Math.min(...vals), mx = Math.max(...vals), sp = Math.max(1, mx - mn);
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (w - 4) + 2).toFixed(1)},${(h - 3 - (v - mn) / sp * (h - 6)).toFixed(1)}`).join(' ');
+  const up = vals[vals.length - 1] >= vals[0];
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${up ? '#5c5' : '#e55'}" stroke-width="1.6"/></svg>`;
+}
+function chg(vals) { const a = vals[vals.length - 2] || vals[0], b = vals[vals.length - 1], p = (b - a) / a * 100; return `<span class="${p >= 0 ? 'up' : 'dn'}">${p >= 0 ? '+' : ''}${p.toFixed(1)}% today</span>`; }
+let mkTab = 'buy';
+function mrow(it, priceHtml, act) {
+  const sk = SKINS.get(it.f), rc = SKINS.RARITY[sk.rarity].color, h = SKINS.history(it, 14);
+  return `<div class="mrow" style="--rc:${rc}"><img src="${SKINS.swatch(itemKey(it))}" alt=""><div><div class="nm">${esc(itemTitle(it))}</div><div>${itemMeta(it)} · <span style="color:${rc}">${esc(SKINS.RARITY[sk.rarity].name)}</span></div></div>${spark(h)}<div class="pr">${priceHtml}<div style="font-size:10px">${chg(h)}</div></div><div class="act">${act}</div></div>`;
+}
+function renderMarket() {
+  if (!SKINS || !SKINS.price) { $('mkList').innerHTML = '<div style="opacity:.7">The market could not be loaded.</div>'; return; }
+  marketTick();
+  $('mkHead').innerHTML = `<span class="cr">◆ ${inv.credits} credits<small>${inv.items.length} items · ${mkt.mine.length} listed${storageOk ? '' : ' · storage is blocked here, so this lasts until you close the page'}</small></span>`;
+  document.querySelectorAll('#mkTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === mkTab));
+  let html = '';
+  if (mkTab === 'buy') {
+    const l = botListings().slice().sort((a, b) => b.price - a.price);
+    html = l.map((L) => mrow(L.item, `◆ ${L.price}<div style="font-size:10px;opacity:.7">market ${SKINS.price(L.item)}</div>`, `<button data-buy="${L.lid}" ${inv.credits < L.price ? 'disabled' : ''}>Buy</button>`)).join('') || '<div style="opacity:.7">Sold out for today. New listings tomorrow.</div>';
+  } else if (mkTab === 'sell') {
+    const l = inv.items.slice().sort((a, b) => SKINS.price(b) - SKINS.price(a));
+    html = l.map((it) => { const mp = SKINS.price(it); return mrow(it, `◆ ${mp}<div style="font-size:10px;opacity:.7">you get ${Math.floor(mp * (1 - MKT_FEE))}</div>`, `<button data-qs="${it.uid}">Quick sell</button><input type="number" min="1" value="${mp}" data-ask="${it.uid}"><button data-list="${it.uid}">List</button>`); }).join('') || '<div style="opacity:.7">Your inventory is empty. Open cases in the Shop or buy here.</div>';
+  } else if (mkTab === 'mine') {
+    html = mkt.mine.map((L) => { const mp = SKINS.price(L.item), left = L.sellAt ? Math.max(0, Math.ceil((L.sellAt - Date.now()) / 1000)) : null; return mrow(L.item, `◆ ${L.ask}<div style="font-size:10px;opacity:.7">market ${mp}</div>`, `<span style="font-size:11px;${left == null ? 'color:#e55' : ''}">${left == null ? 'Too high: lower it to sell' : 'Selling in ~' + left + ' s'}</span><button data-cancel="${L.lid}">Cancel</button>`); }).join('') || '<div style="opacity:.7">Nothing listed. List an item from the Sell tab.</div>';
+  } else {
+    html = mkt.log.map((e) => `<div class="mrow" style="--rc:#5a4428;grid-template-columns:150px 1fr 100px"><span style="opacity:.7">${new Date(e.t).toLocaleString()}</span><span>${esc(e.txt)}</span><span class="pr">${e.cr ? (e.cr > 0 ? '+' : '') + e.cr : ''}</span></div>`).join('') || '<div style="opacity:.7">No trades yet.</div>';
+  }
+  $('mkList').innerHTML = html;
+  $('mkList').querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => { const it = buyListing(b.dataset.buy); if (it) toast(`Bought ${esc(itemTitle(it))}`); }));
+  $('mkList').querySelectorAll('[data-qs]').forEach((b) => (b.onclick = () => { const it = inv.items.find((x) => x.uid === +b.dataset.qs), name = it && itemTitle(it), pay = quickSell(+b.dataset.qs); if (pay) toast(`Sold ${esc(name)} · +◆ ${pay}`); }));
+  $('mkList').querySelectorAll('[data-list]').forEach((b) => (b.onclick = () => { const inp = $('mkList').querySelector(`[data-ask="${b.dataset.list}"]`); listItem(+b.dataset.list, inp ? inp.value : 0); }));
+  $('mkList').querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => cancelListing(b.dataset.cancel)));
+}
+function renderMarketIfOpen() { if (panelOpen('market')) renderMarket(); }
+setInterval(() => { if (panelOpen('market') && mkTab === 'mine') renderMarket(); }, 1000);
+document.querySelectorAll('#mkTabs button').forEach((b) => (b.onclick = () => { mkTab = b.dataset.t; renderMarket(); }));
+$('pMarket').onclick = () => openSub('market'); $('mMarket').onclick = () => openSub('market'); $('mkBack').onclick = () => closeSub(); $('mkInv').onclick = () => openSub('skins');
 $('sens').oninput = (e) => { settings.sens = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('fov').oninput = (e) => { settings.fov = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('vol').oninput = (e) => { settings.vol = +e.target.value; if (master) master.gain.value = settings.vol; syncSettingsUI(); saveSettings(); };
@@ -1178,7 +1401,8 @@ function updateNades(dt) {
     const np = n.p.clone().add(n.v.clone().multiplyScalar(dt));
     if (G(Math.floor(np.x / S), Math.floor(n.p.z / S)) === WALL) { n.v.x *= -0.5; np.x = n.p.x; }
     if (G(Math.floor(n.p.x / S), Math.floor(np.z / S)) === WALL) { n.v.z *= -0.5; np.z = n.p.z; }
-    const g = groundAt(np.x, np.z); if (np.y < g + 0.08) { np.y = g + 0.08; n.v.y *= -0.35; n.v.x *= 0.7; n.v.z *= 0.7; }
+    if (np.y > Math.min(MAP_CEIL, ceilAt(np.x, np.z, n.p.y)) - 0.1 && n.v.y > 0) { np.y = n.p.y; n.v.y *= -0.4; }
+    const g = groundAt(np.x, np.z, n.p.y); if (np.y < g + 0.08) { np.y = g + 0.08; n.v.y *= -0.35; n.v.x *= 0.7; n.v.z *= 0.7; }
     n.p.copy(np); n.m.position.copy(np); n.m.rotation.x += dt * 8;
     if (n.t <= 0) {
       ART.removeObj(n.m); nades.splice(i, 1); SND.boom(); ART.explosion(n.p);
@@ -1352,7 +1576,7 @@ function botThink(a, dt) {
       botStand(a, dt, a.holdCrouch); return;
     }
     if (goal) {
-      a.goal = goal; a.path = navPath(a.pos, cellC(goal[0], goal[1])) || [];
+      a.goal = goal; a.path = navPath(a.pos, goalPos(goal, a.team === 'CT' && a.mode !== 'rush' ? (a.role === 'Lurker' ? 0.8 : 0.4) : a.role === 'Lurker' ? 0.5 : 0.15)) || [];
       if (!a.path.length) a.path = null, a.goal = null, a.delay = 0.5; // unreachable: pick again shortly
       // hard bots (and rushers) sometimes bunny hop on long rotations
       a.bhop = diff >= 2 && pathLen(a) > 25 && Math.random() < (a.role === 'Rusher' ? 0.6 : 0.25);
@@ -1374,25 +1598,41 @@ function botThink(a, dt) {
   if (a.path && a.path.length) followPath(a, dt);
   else botStand(a, dt, false);
 }
-// walk the nav path (world points with heights); stuck: hop, then teleport to the next point
-let stuckTeleports = 0;
+// walk the nav path (world points with heights). v2.1: jump links (hop onto boxes/ledges when the next point is a climb) and a
+// stuck ladder: hop, then side-step, then re-path, and only as a last resort move to the next point
+let stuckTeleports = 0, stuckEvents = 0, botJumps = 0; const stuckLog = [];
 function followPath(a, dt) {
   const q = a.path[0], tgt = new THREE.Vector3(q.x, q.y, q.z);
   if (bomb.state === 'planted' && a.path.length === 1 && a.team === 'CT') tgt.copy(bomb.pos);
   if (bomb.state === 'dropped' && a.team === 'T' && a.path.length === 1) tgt.copy(bomb.pos);
   const to = tgt.clone().sub(a.pos); to.y = 0;
-  if (to.length() < (a.bhop ? 1.2 : 0.55)) { a.path.shift(); return moveActor(a, ZERO, 0, dt, false); }
+  const reached = to.length() < (a.bhop ? 1.2 : 0.55) && (!q.jump || a.pos.y > q.y - STEP);
+  if (reached) { a.path.shift(); return moveActor(a, ZERO, 0, dt, false); }
   to.normalize();
-  const doHop = a.bhop && a.mode === 'rush' && d2(a.pos, tgt) > 7;
-  if (doHop) botBhop(a, to, dt);
-  else { turnTo(a, Math.atan2(-to.x, -to.z), 6, dt); a.pitch += (0 - a.pitch) * Math.min(1, dt * 4); moveActor(a, to, botSpeed(a), dt, a.stuckHop > 0 && a.onGround); }
+  // climb: jump when the next point is a box/ledge top within reach
+  const climb = q.jump && a.onGround && q.y - a.pos.y > STEP && d2(a.pos, tgt) < 1.9;
+  if (climb) { botJumps++; a.vel.x = to.x * Math.max(3, botSpeed(a) * 0.8); a.vel.z = to.z * Math.max(3, botSpeed(a) * 0.8); }
+  if (a.sideT > 0) { a.sideT -= dt; const sd = new THREE.Vector3(-to.z * a.sideDir, 0, to.x * a.sideDir).add(to.clone().multiplyScalar(0.3)).normalize(); moveActor(a, sd, botSpeed(a), dt, false); }
+  else {
+    const doHop = a.bhop && a.mode === 'rush' && d2(a.pos, tgt) > 7 && !q.jump;
+    if (doHop) botBhop(a, to, dt);
+    else {
+      turnTo(a, Math.atan2(-to.x, -to.z), 6, dt); a.pitch += (0 - a.pitch) * Math.min(1, dt * 4); moveActor(a, to, botSpeed(a), dt, climb || (a.stuckHop > 0 && a.onGround));
+      // corner slide: pressed against a corner the path grazes, slip sideways toward the free side
+      if (a.onGround && !climb && Math.hypot(a.vel.x, a.vel.z) < botSpeed(a) * 0.3) {
+        for (const sd of [1, -1]) { const nx = a.pos.x - to.z * sd * 0.2 + to.x * 0.12, nz = a.pos.z + to.x * sd * 0.2 + to.z * 0.12; if (!world.blocked(nx, nz, a.pos.y + 0.02, BODY_H) && Math.abs(world.floorH(nx, nz, a.pos.y) - a.pos.y) < STEP) { a.pos.x -= to.z * sd * 2.2 * dt; a.pos.z += to.x * sd * 2.2 * dt; break; } }
+      }
+    }
+  }
   a.stuckHop = Math.max(0, (a.stuckHop || 0) - dt);
   a.stuckT += dt;
-  if (a.stuckT > 0.8) {
-    const moved = a.pos.distanceTo(a.lastPos);
+  if (a.stuckT > 0.5) {
+    const moved = d2(a.pos, a.lastPos); // horizontal only: a hop on the spot is not progress
     if (moved < 0.3 && a.path.length) {
-      a.stuckN = (a.stuckN || 0) + 1;
-      if (a.stuckN === 1) a.stuckHop = 0.3; // first try a hop
+      a.stuckN = (a.stuckN || 0) + 1; stuckEvents++; if (DEBUG && stuckLog.length < 400) stuckLog.push([curMap, +a.pos.x.toFixed(1), +a.pos.y.toFixed(1), +a.pos.z.toFixed(1), a.stuckN, +a.path[0].x.toFixed(1), +a.path[0].y.toFixed(1), +a.path[0].z.toFixed(1), !!a.path[0].jump]);
+      if (a.stuckN === 1) a.stuckHop = 0.3; // hop (clears small lips)
+      else if (a.stuckN === 2) { const np = navPath(a.pos, a.path[a.path.length - 1]); if (np && np.length) a.path = np; } // re-path from here (knocked off the old path)
+      else if (a.stuckN === 3) { a.sideT = 0.45; a.sideDir = Math.random() < 0.5 ? -1 : 1; } // side-step around a corner or another bot
       else { const p = a.path[0]; a.pos.set(p.x, p.y, p.z); a.vel.set(0, 0, 0); a.path.shift(); a.stuckN = 0; stuckTeleports++; }
     } else a.stuckN = 0;
     a.lastPos.copy(a.pos); a.stuckT = 0;
@@ -1543,14 +1783,16 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 // CS-style horizontal FOV (defined at 4:3) -> vertical FOV
 const vfov = (h) => 2 * Math.atan(Math.tan(h * Math.PI / 360) * 0.75) * 180 / Math.PI;
-window.__hgb = { get state() { return state; }, get player() { return player; }, get actors() { return actors; }, get fps() { return fpsVal; }, get now() { return now; }, get paused() { return paused; }, get pr() { return curPR; },
+// test hooks: only with ?debug in the URL (v2.1: no longer shipped to every page)
+if (DEBUG) window.__hgb = { get state() { return state; }, get player() { return player; }, get actors() { return actors; }, get fps() { return fpsVal; }, get now() { return now; }, get paused() { return paused; }, get pr() { return curPR; },
   // test hook: advance the simulation by `sec` seconds at a fixed 50 ms step without rendering
   unpause() { paused = false; $('pause').style.display = 'none'; },
   sim(sec) { if (paused) { paused = false; $('pause').style.display = 'none'; } simMode = true; try { for (let i = 0; i < Math.round(sec / 0.05); i++) frame(0, 0.05); } finally { simMode = false; last = performance.now(); } }, get realT() { return realT; }, settings, pmove, world, get bomb() { return bomb; }, give(id) { giveWeapon(player, id); if (W[id].slot === 1) player.cur = 'primary'; ART.vmDraw(); }, setCur(c) { switchTo(c); },
   get mapDef() { return MAPDEF; }, get sceneChildren() { let n = 0; scene.traverse(() => n++); return n; }, get propsCount() { return props.length; }, get curMap() { return curMap; }, get roundNo() { return roundNo; }, get score() { return score; }, G, useMap, MAPS, BOT_DMG, W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION,
-  inv, buyCase, awardCredits, get matchStats() { return matchStats; }, get reelBusy() { return reelBusy; }, navPath, get navInfo() { let ok = 0, e = 0; for (let i = 0; i < nodeOK.length; i++) { if (nodeOK[i]) ok++; if (nodeEdge[i]) e++; } return { NW, NH, ok, e }; },
+  inv, buyCase, awardCredits, giveWeapon, switchTo, setInspect(t) { inspectT = t; }, mkt, quickSell, listItem, cancelListing, buyListing, botListings, marketTick, equipItem, equipUid, inspectInfo, itemKey, get matchStats() { return matchStats; }, get reelBusy() { return reelBusy; }, navPath, get navInfo() { let ok = 0, e = 0, up = 0, j = 0; for (let i = 0; i < nodeOK.length; i++) { if (nodeOK[i]) { ok++; if (i >= NC) up++; } if (nodeEdge[i]) e++; for (let k = 0; k < 4; k++) if ((nodeJump[i] >> k) & 1) j++; } return { NW, NH, ok, e, layer1: up, jumps: j }; },
+  navReach() { const s = nearNode(...(() => { const c = cellC(Math.floor((SPAWN.T.x0 + SPAWN.T.x1) / 2), Math.floor((SPAWN.T.z0 + SPAWN.T.z1) / 2)); return [c.x, c.z, 0]; })()); const seen = new Uint8Array(NC * NL), q = [s]; seen[s] = 1; while (q.length) { const c = q.pop(); for (let k = 0; k < 8; k++) if ((nodeEdge[c] >> k) & 1) { const j = edgeTarget(c, k); if (!seen[j]) { seen[j] = 1; q.push(j); } } } let ok = 0, r = 0, l1 = 0, l1r = 0; const miss = {}; for (let i = 0; i < NC * NL; i++) if (nodeOK[i] && nodeEdge[i]) { ok++; if (seen[i]) r++; else { const [x, z] = nodeXZ(i); const k = Math.floor(x / S) + ',' + Math.floor(z / S) + '@' + nodeH[i].toFixed(1); miss[k] = (miss[k] || 0) + 1; } if (i >= NC) { l1++; if (seen[i]) l1r++; } } return { ok, reached: r, layer1: l1, layer1Reached: l1r, miss }; },
   navCheck() { const r = {}; const sc = (k) => cellC(Math.floor((SPAWN[k].x0 + SPAWN[k].x1) / 2), Math.floor((SPAWN[k].z0 + SPAWN[k].z1) / 2)); for (const from of ['T', 'CT']) for (const to of ['A', 'B']) { const p = navPath(sc(from), siteCenter(to)); r[from + '->' + to] = p ? Math.round(p.reduce((n, q, i) => n + (i ? Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), 0)) + 'm/maxY' + Math.max(...p.map((q) => q.y)).toFixed(1) : null; } return r; },
-  get stuckTeleports() { return stuckTeleports; }, ART, props: () => props.length, _nav: { nearNode, astar, nodeXZ, get nodeEdge() { return nodeEdge; }, get nodeOK() { return nodeOK; }, get nodeH() { return nodeH; }, siteCenter, cellC, get SPAWN() { return SPAWN; } } };
+  get stuckTeleports() { return stuckTeleports; }, get stuckEvents() { return stuckEvents; }, get botJumps() { return botJumps; }, stuckLog, groundAt, world, ceilAt, ART, props: () => props.length, _nav: { nearNode, astar, nodeXZ, get nodeEdge() { return nodeEdge; }, get nodeOK() { return nodeOK; }, get nodeH() { return nodeH; }, siteCenter, cellC, get SPAWN() { return SPAWN; } } };
 function loop(t) {
   requestAnimationFrame(loop);
   try { frame(t); } catch (e) { const m = String(e && e.stack || e); if (m !== lastErr) { lastErr = m; console.error(e); } }
@@ -1667,6 +1909,7 @@ function frame(t, simDt) {
   const spd = Math.hypot(viewer.vel.x, viewer.vel.z); vmKick = Math.max(0, vmKick - dt * 8);
   swayX *= Math.pow(0.001, dt); swayY *= Math.pow(0.001, dt);
   if (inspectT > 0) inspectT -= dt;
+  { const ii = $('inspInfo'), on = inspectT > 0 && player.alive && viewer === player; if (on !== (ii.style.display === 'block')) { ii.style.display = on ? 'block' : 'none'; if (on) ii.innerHTML = inspectInfo(); } }
   const vmOn = vmVisible();
   if (vmOn) ART.vmUpdate(dt, { id: wpn(player), team: player.team, speed: spd, onGround: player.onGround, kick: vmKick, swayX, swayY, reload: player.reloadT > 0 ? 1 - player.reloadT / (W[wpn(player)].reload || 1) : -1, inspect: inspectT, time: now, landed: landedNow, ducked: player.ducked });
 

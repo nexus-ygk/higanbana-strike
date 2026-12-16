@@ -1,5 +1,7 @@
-// HIGANBANA STRIKE v2.0 - weapon finishes: original procedural skin patterns painted on 2D canvases.
-// Exposes window.HGBSkins = { RARITY, LIST, KNIFE, get(id), forWeapon(wid), canvas(id, size), swatch(id) }.
+// HIGANBANA STRIKE v2.1 - weapon finishes: original procedural skin patterns painted on 2D canvases.
+// Exposes window.HGBSkins = { RARITY, LIST, get(id), forWeapon(wid), canvas(id, size), swatch(id), ... }.
+// v2.1: every item has a float (wear, 0-1 inside a per-finish range) and a pattern seed (0-999). A skin key is either
+// 'finishId' (stock look) or 'finishId@float@seed'; get() and canvas() accept both.
 // Every pattern is drawn here with canvas calls (no image files). Names are original.
 (function () {
 'use strict';
@@ -346,19 +348,138 @@ function openCase(caseId, rand) {
 }
 // odds shown in the shop for one case
 function caseOdds(caseId) { const c = CASES.find((x) => x.id === caseId), pool = caseItems(c), rars = Object.keys(ODDS).filter((r) => pool.some((it) => it.rarity === r)), tot = rars.reduce((n, r) => n + ODDS[r], 0); return rars.map((r) => ({ rarity: r, pct: ODDS[r] / tot * 100 })); }
-const canvasCache = {};
-function canvas(id, size) {
-  size = size || 256; const key = id + '@' + size;
-  if (canvasCache[key]) return canvasCache[key];
-  const s = BY_ID[id]; if (!s || !PAINT[id]) return null;
+// ---------------------------------------------------------------- v2.1 float, wear, pattern seed, prices
+const WEAR = [
+  { key: 'FN', name: 'Factory New', max: 0.07 }, { key: 'MW', name: 'Minimal Wear', max: 0.15 }, { key: 'FT', name: 'Field-Tested', max: 0.38 },
+  { key: 'WW', name: 'Well-Worn', max: 0.45 }, { key: 'BS', name: 'Battle-Scarred', max: 1.0001 }
+];
+function wear(fl) { for (const w of WEAR) if (fl < w.max) return w; return WEAR[4]; }
+// per-finish float range (default 0-1): fades and polished knives only come clean, camo can't be Factory New
+const RANGES = { cobalt_fade: [0, 0.08], k_obsidian: [0, 0.08], k_sunset: [0, 0.08], k_tigertooth: [0, 0.08], carbon_fiber: [0, 0.12], gold_leaf: [0, 0.5],
+  neon_circuit: [0, 0.7], higanbana: [0, 0.65], k_damascus: [0.02, 0.6], k_lilyfang: [0, 0.5], blood_moon: [0, 0.5], ruby_marble: [0, 0.4],
+  desert_camo: [0.06, 0.8], jungle_camo: [0.06, 0.8], urban_grey: [0.06, 0.8], safety_net: [0.06, 0.8], midnight_gal: [0, 0.6] };
+function range(f) { return RANGES[f] || [0, 1]; }
+// CS-like tier odds for the raw float, then squeezed into the finish's range
+const TIER_ODDS = [[0.03, 0, 0.07], [0.24, 0.07, 0.15], [0.33, 0.15, 0.38], [0.24, 0.38, 0.45], [0.16, 0.45, 1]];
+function rollFloat(f, rand) {
+  rand = rand || Math.random; let x = rand(), t = TIER_ODDS[4];
+  for (const o of TIER_ODDS) { if (x < o[0]) { t = o; break; } x -= o[0]; }
+  const raw = t[1] + rand() * (t[2] - t[1]), r = range(f);
+  return Math.round((r[0] + raw * (r[1] - r[0])) * 1e6) / 1e6;
+}
+function rollSeed(rand) { return Math.floor((rand || Math.random)() * 1000); }
+function roll(f, rand) { return { float: rollFloat(f, rand), seed: rollSeed(rand) }; }
+const FADES = { cobalt_fade: 1, k_obsidian: 1, k_sunset: 1 };
+// named rare patterns: a few seeds per finish that paint a visibly different version and sell for more
+const SPECIAL = {
+  higanbana:    { seeds: [7, 77, 333, 661, 908], name: 'Full Bloom', mult: 3.0, fx: 'saturate(1.45) contrast(1.08)', bloom: true },
+  k_lilyfang:   { seeds: [7, 77, 333, 661, 908], name: 'Full Bloom', mult: 2.2, fx: 'saturate(1.4)', bloom: true },
+  koi_scale:    { seeds: [88, 288, 888], name: 'Golden Koi', mult: 3.0, fx: 'hue-rotate(-28deg) saturate(1.7) brightness(1.08)' },
+  ruby_marble:  { seeds: [13, 151, 420, 555, 987], name: 'Ruby Heart', mult: 2.5, fx: 'saturate(1.8) contrast(1.15)' },
+  tiger_orange: { seeds: [3, 103, 703], name: 'Max Orange', mult: 2.0, fx: 'saturate(1.7) brightness(1.1)' },
+  blood_moon:   { seeds: [1, 111, 999], name: 'Eclipse', mult: 2.5, fx: 'hue-rotate(200deg) saturate(1.3)' },
+  k_damascus:   { seeds: [12, 345, 678], name: 'Ember Core', mult: 1.8, fx: 'sepia(0.5) saturate(2.2) hue-rotate(-15deg)' },
+  k_tigertooth: { seeds: [5, 500], name: 'Blackout Teeth', mult: 1.7, fx: 'contrast(1.6) brightness(0.85)' },
+  neon_circuit: { seeds: [404, 808], name: 'Overclock', mult: 2.0, fx: 'hue-rotate(120deg) saturate(1.5)' },
+  midnight_gal: { seeds: [42, 420], name: 'Supernova', mult: 2.2, fx: 'hue-rotate(-60deg) saturate(1.6) brightness(1.1)' }
+};
+function hashUnit(str) { return hashStr(str) / 4294967296; }
+// what a seed means for a finish: fade percent (fades), a named rare pattern, or a one-in-300 "rare roll"
+function pattern(f, seed) {
+  seed = seed | 0; const out = { fade: null, tier: null, mult: 1, fx: '' };
+  if (FADES[f]) { const u = hashUnit(f + '#fade' + seed); out.fade = Math.round((80 + 20 * Math.pow(u, 0.7)) * 10) / 10; out.mult = 1 + (out.fade - 80) / 20 * 0.4; if (out.fade >= 99.5) { out.tier = 'Full Fade'; out.mult *= 1.4; } }
+  const sp = SPECIAL[f];
+  if (sp && sp.seeds.indexOf(seed) >= 0) { out.tier = sp.name; out.mult *= sp.mult; out.fx = sp.fx; out.bloom = !!sp.bloom; }
+  else if (!out.tier && hashStr(f + '#rare' + seed) % 300 === 0) { out.tier = 'Rare roll'; out.mult *= 1.4; out.fx = 'hue-rotate(35deg) saturate(1.3)'; }
+  return out;
+}
+function parseKey(key) { const p = String(key || '').split('@'); return { f: p[0], float: p.length > 1 ? +p[1] : null, seed: p.length > 2 ? (+p[2] | 0) : 0 }; }
+function keyOf(f, fl, seed) { return f + '@' + (+fl).toFixed(6) + '@' + (seed | 0); }
+// wear painted over the finish: lost saturation, scuffs, scratches and bare-metal paint loss, all scaling with float
+function paintWear(g, S, fl, R) {
+  if (fl <= 0.0005) return;
+  g.save();
+  g.globalCompositeOperation = 'saturation'; g.fillStyle = `rgba(128,128,128,${Math.min(0.75, fl * 0.95)})`; g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = `rgba(30,26,22,${fl * 0.22})`; g.fillRect(0, 0, S, S); // grime
+  const scratches = Math.floor(6 + Math.pow(fl, 1.1) * 260);
+  for (let i = 0; i < scratches; i++) {
+    const x = R() * S, y = R() * S, a = R() * Math.PI, L = 3 + R() * (8 + fl * 30);
+    g.strokeStyle = R() < 0.7 ? `rgba(200,198,190,${0.15 + R() * 0.45 * Math.min(1, fl * 3 + 0.2)})` : `rgba(0,0,0,${0.15 + R() * 0.25})`;
+    g.lineWidth = 0.5 + R() * (0.6 + fl); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke();
+  }
+  if (fl > 0.12) { // paint chipped down to bare metal, growing with wear
+    const chips = Math.floor((fl - 0.1) * 70);
+    for (let i = 0; i < chips; i++) { const x = R() * S, y = R() * S, r = 1.5 + R() * (2 + fl * 14); g.fillStyle = `rgba(${105 + R() * 30 | 0},${104 + R() * 28 | 0},${100 + R() * 24 | 0},${0.55 + R() * 0.4})`; blobPath(g, x, y, r, R, 7); g.fill(); }
+  }
+  if (fl > 0.4) { // worn-through band along one edge (where hands grip)
+    const gr = g.createLinearGradient(0, S, 0, S * (1 - fl * 0.6)); gr.addColorStop(0, `rgba(120,118,112,${fl * 0.7})`); gr.addColorStop(1, 'rgba(120,118,112,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  }
+  g.restore();
+}
+const canvasCache = {}, baseCache = {};
+function baseCanvas(f, seed, fresh) { // the finish painted for one seed (random placement driven by the seed), cached per seed
+  const k = f + '#' + seed + (fresh ? '' : '');
+  if (baseCache[k]) return baseCache[k];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  PAINT[f](g, 256, rng(seed ? (hashStr(f) ^ Math.imul(seed + 1, 2654435761)) >>> 0 : hashStr(f)));
+  baseCache[k] = c; return c;
+}
+function canvas(key, size) {
+  size = size || 256; const ck = key + '@@' + size;
+  if (canvasCache[ck]) return canvasCache[ck];
+  const P = parseKey(key), s = BY_ID[P.f]; if (!s || !PAINT[P.f]) return null;
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
-  g.save(); g.scale(size / 256, size / 256); PAINT[id](g, 256, rng(hashStr(id))); g.restore();
-  canvasCache[key] = c; return c;
+  g.save(); g.scale(size / 256, size / 256);
+  if (P.float == null) PAINT[P.f](g, 256, rng(hashStr(P.f))); // stock look (v2.0 swatches)
+  else {
+    const S = 256, seed = P.seed, R = rng(hashStr(P.f + '!' + seed)), pat = pattern(P.f, seed), base = baseCanvas(P.f, seed);
+    if (pat.fx) g.filter = pat.fx;
+    if (pat.fade != null) { // fade %: how much of the gradient's far end shows
+      const w = S * (0.55 + 0.45 * (pat.fade - 80) / 20); g.drawImage(base, 0, 0, w, S, 0, 0, S, S);
+    } else { // pattern placement: seed shifts and quarter-turns the tile (seamless) so no two seeds line up the same
+      const ox = Math.floor(R() * S), oy = Math.floor(R() * S), rot = Math.floor(R() * 4);
+      g.translate(S / 2, S / 2); g.rotate(rot * Math.PI / 2); g.translate(-S / 2, -S / 2);
+      for (const dx of [-S, 0]) for (const dy of [-S, 0]) g.drawImage(base, ox + dx, oy + dy);
+      g.setTransform(size / 256, 0, 0, size / 256, 0, 0);
+    }
+    g.filter = 'none';
+    if (pat.bloom) { const cols = { petal: '#e0102c', petal2: '#ff5a6a', stamen: 'rgba(255,220,120,.95)', anther: '#fff0b0', core: '#ffd24a' }; lily(g, S * 0.5, S * 0.5, 74, rng(seed + 5), cols); }
+    paintWear(g, S, P.float, R);
+  }
+  g.restore();
+  canvasCache[ck] = c; return c;
 }
 const swatchCache = {};
-function swatch(id) { if (swatchCache[id]) return swatchCache[id]; const c = canvas(id, 128); swatchCache[id] = c ? c.toDataURL('image/png') : ''; return swatchCache[id]; }
-function get(id) { return BY_ID[id] || null; }
+function swatch(key) { if (swatchCache[key]) return swatchCache[key]; const c = canvas(key, 128); swatchCache[key] = c ? c.toDataURL('image/png') : ''; return swatchCache[key]; }
+function get(id) { return BY_ID[parseKey(id).f] || null; }
 function forWeapon(wid) { return LIST.filter((s) => (wid === 'knife') === !!s.knife).sort((a, b) => RARITY[a.rarity].order - RARITY[b.rarity].order); }
+// ---- market price (fake credits): rarity base x finish x weapon x wear x float x pattern x daily drift
+const BASE = { consumer: 8, industrial: 20, milspec: 60, restricted: 170, classified: 420, covert: 1050, gold: 2600 };
+const WMULT = { ak47: 1.25, awp: 1.3, m4a1: 1.15, deagle: 1.05, usp: 0.9, glock: 0.85, mp5: 0.85, pump: 0.8, galil: 0.9, famas: 0.9, knife: 1 };
+const WEARM = { FN: 1.55, MW: 1.2, FT: 1.0, WW: 0.82, BS: 0.68 };
+function dayIndex(t) { const d = t ? new Date(t) : new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
+function drift(itemId, day) {
+  const a = hashUnit(itemId + '#a') * 6.28, b = hashUnit(itemId + '#b') * 6.28, m = hashUnit('market' + day) - 0.5;
+  return 1 + 0.07 * Math.sin(day * 0.9 + a) + 0.05 * Math.sin(day * 0.37 + b) + 0.04 * m + 0.03 * (hashUnit(itemId + '#' + day) - 0.5) * 2;
+}
+function floatMult(f, fl) {
+  const w = wear(fl), lo = { FN: 0, MW: 0.07, FT: 0.15, WW: 0.38, BS: 0.45 }[w.key], hi = w.max > 1 ? 1 : w.max;
+  let m = WEARM[w.key] * (1 + 0.08 * (1 - (fl - lo) / Math.max(0.001, hi - lo))); // lower inside its tier sells a little higher
+  if (fl < 0.01) m *= 1.25 + (0.01 - fl) / 0.01 * 0.75; // low-float premium, up to 2x near 0.000
+  if (fl > 0.99) m *= 1.3; // collectors chase max floats too
+  return m;
+}
+function price(it, day) {
+  const item = ITEM_BY_ID[it.w + ':' + it.f]; if (!item) return 0;
+  day = day == null ? dayIndex() : day;
+  const fm = 0.85 + hashUnit(item.id + '#f') * 0.4;
+  const v = BASE[item.rarity] * fm * (WMULT[it.w] || 1) * floatMult(it.f, it.float == null ? 0.25 : it.float) * pattern(it.f, it.seed || 0).mult * drift(item.id, day);
+  return Math.max(1, Math.round(v));
+}
+function history(it, days, day) { day = day == null ? dayIndex() : day; const out = []; for (let d = day - (days || 14) + 1; d <= day; d++) out.push(price(it, d)); return out; }
 
-window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch, ITEMS, item: (id) => ITEM_BY_ID[id] || null, CASES, caseItems, openCase, caseOdds, ODDS };
+window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch, ITEMS, item: (id) => ITEM_BY_ID[id] || null, CASES, caseItems, openCase, caseOdds, ODDS,
+  WEAR, wear, range, rollFloat, rollSeed, roll, pattern, parseKey, keyOf, price, history, dayIndex };
 })();

@@ -341,12 +341,14 @@ function init(ctx) {
   const matTrunk = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
   const matRed = new THREE.MeshLambertMaterial({ color: 0xd4102a });
   const matStem = new THREE.MeshLambertMaterial({ color: 0x2f6b2a });
+  const matBarrel = new THREE.MeshLambertMaterial({ map: makeTex(THREE, texMetal(), 1, 1, aniso), vertexColors: true });
+  const _c2 = new THREE.Color();
 
 
 
   // v2.0 texture cache for the map themes (kept across map switches)
   const keepTex = new Set(), texC = {};
-  const TEXF = { brick: texBrick, concrete: () => texConcrete(), concreteDark: () => texConcrete('#8a8780'), asphalt: texAsphalt, pavers: texPavers, carpet: texCarpet, plasterjp: texPlasterJP, office: texOffice, grate: texGrate, corrugated: texCorrugated, planks: texPlanks, stoneblock: texStoneBlock };
+  const TEXF = { ceiltile: () => texTiles([228, 226, 220], '#a8a8a4', 4), brick: texBrick, concrete: () => texConcrete(), concreteDark: () => texConcrete('#8a8780'), asphalt: texAsphalt, pavers: texPavers, carpet: texCarpet, plasterjp: texPlasterJP, office: texOffice, grate: texGrate, corrugated: texCorrugated, planks: texPlanks, stoneblock: texStoneBlock };
   function texCache(name) { if (!texC[name]) { texC[name] = makeTex(THREE, TEXF[name](), 1, 1, aniso); keepTex.add(texC[name]); } return texC[name]; }
   // merge geometries (position, normal, uv, colour) into one non-indexed geometry
   function mergeUV(list) {
@@ -357,9 +359,9 @@ function init(ctx) {
   }
   // ---------- map building (v1.3: every map is built from its definition; switching maps rebuilds this group)
   let mg = null; const banners = [];
-  for (const m of [matWall, matWallPlain, matCrate, matMetal, matGround, matSand, matTrim]) keepTex.add(m.map);
+  for (const m of [matWall, matWallPlain, matCrate, matMetal, matGround, matSand, matTrim, matBarrel]) keepTex.add(m.map);
   const baseTex = { wall: matWall.map, wallPlain: matWallPlain.map, ground: matGround.map, sand: matSand.map };
-  const keepMats = new Set([matWall, matWallPlain, matCrate, matMetal, matGround, matSand, matTrim, matStone, matDark, matCloth, matLeaf, matTrunk, matRed, matStem]);
+  const keepMats = new Set([matBarrel, matWall, matWallPlain, matCrate, matMetal, matGround, matSand, matTrim, matStone, matDark, matCloth, matLeaf, matTrunk, matRed, matStem]);
   function setMap(M) {
     if (mg) { scene.remove(mg); mg.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (!keepMats.has(m)) { if (m.map && !keepTex.has(m.map)) m.map.dispose(); m.dispose(); } }); }
     banners.length = 0;
@@ -408,6 +410,31 @@ function init(ctx) {
     for (const [cx, cz] of (M0().bannerAt || [])) { const f = snapFace(cx, cz); if (f) out.push([f.x + f.nx * 0.45, f.z + f.nz * 0.45, Math.atan2(f.nx, f.nz)]); }
     return out;
   }
+  // v2.1 framed crate (base at y=0): plank box, frame beams on all 12 edges, a diagonal brace on the four sides; vertex shaded
+  const matCrateV = new THREE.MeshLambertMaterial({ map: matCrate.map, vertexColors: true }); keepMats.add(matCrateV);
+  function crateGeo(w, h, d) {
+    const parts = [], t = Math.min(w, h, d) * 0.085, add = (g, x, y, z, ry, rz, shade) => { if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); parts.push(shadeGeo(g, shade)); };
+    add(new THREE.BoxGeometry(w - t * 0.6, h - t * 0.6, d - t * 0.6), 0, h / 2, 0, 0, 0, 1);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(t, h, t), sx * (w / 2 - t / 2), h / 2, sz * (d / 2 - t / 2), 0, 0, 0.72);
+    for (const sy of [0, 1]) { const y = sy ? h - t / 2 : t / 2; for (const sz of [-1, 1]) add(new THREE.BoxGeometry(w, t, t), 0, y, sz * (d / 2 - t / 2), 0, 0, 0.72); for (const sx of [-1, 1]) add(new THREE.BoxGeometry(t, t, d), sx * (w / 2 - t / 2), y, 0, 0, 0, 0.72); }
+    const diagW = Math.hypot(w - 2 * t, h - 2 * t), diagD = Math.hypot(d - 2 * t, h - 2 * t);
+    for (const sz of [-1, 1]) add(new THREE.BoxGeometry(diagW, t * 0.8, t * 0.5), 0, h / 2, sz * (d / 2 + t * 0.05), 0, Math.atan2(h - 2 * t, w - 2 * t) * sz, 0.8);
+    for (const sx of [-1, 1]) { const g = new THREE.BoxGeometry(t * 0.5, t * 0.8, diagD); g.rotateX(Math.atan2(h - 2 * t, d - 2 * t) * sx); g.translate(sx * (w / 2 + t * 0.05), h / 2, 0); parts.push(shadeGeo(g, 0.8)); }
+    return mergeUV(parts);
+  }
+  function projUVg(g, sc) { const ng = g.index ? g.toNonIndexed() : g; return projUV(ng, sc); }
+  function shadeGeo(g, f) { const n = g.attributes.position.count, a = new Float32Array(n * 3).fill(f == null ? 1 : f); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
+  // v2.1 oil drum (base at y=0): body, two rolling hoops, rolled rims, lid with a bung
+  function barrelGeo() {
+    const parts = [], r = 0.42, h = 1.05;
+    parts.push(shadeGeo(new THREE.CylinderGeometry(r, r, h - 0.04, 18, 1, true).translate(0, h / 2, 0), 1));
+    for (const y of [0.35, 0.7]) parts.push(shadeGeo(new THREE.TorusGeometry(r + 0.004, 0.016, 5, 20).rotateX(Math.PI / 2).translate(0, y, 0), 0.85));
+    for (const y of [0.02, h - 0.02]) parts.push(shadeGeo(new THREE.TorusGeometry(r - 0.005, 0.022, 5, 20).rotateX(Math.PI / 2).translate(0, y, 0), 0.7));
+    parts.push(shadeGeo(new THREE.CircleGeometry(r - 0.01, 18).rotateX(-Math.PI / 2).translate(0, h - 0.035, 0), 0.8));
+    parts.push(shadeGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10).translate(0.22, h - 0.02, 0.05), 0.55));
+    parts.push(shadeGeo(new THREE.CircleGeometry(r - 0.01, 18).rotateX(Math.PI / 2).translate(0, 0.01, 0), 0.5));
+    return mergeUV(parts);
+  }
   let curMap = null; const M0 = () => curMap;
   function buildMap(M) {
   curMap = M; const WH = M.wallH || WALL_H;
@@ -433,11 +460,11 @@ function init(ctx) {
     wallCells.forEach(([x, z], i) => { m4.makeTranslation(x * S + S / 2, WH / 2, z * S + S / 2); wi.setMatrixAt(i, m4); });
     wi.instanceMatrix.needsUpdate = true; mg.add(wi);
   }
-  { // crates
-    const cg = new THREE.BoxGeometry(S * 0.8, CRATE_H, S * 0.8);
-    const ci = new THREE.InstancedMesh(cg, matCrate, crateCells.length); ci.castShadow = true; ci.receiveShadow = true;
-    crateCells.forEach(([x, z], i) => { m4.makeTranslation(x * S + S / 2, CRATE_H / 2, z * S + S / 2); ci.setMatrixAt(i, m4); });
-    ci.instanceMatrix.needsUpdate = true; mg.add(ci);
+  { // crates (v2.1: plank boxes with a frame, corner posts and a diagonal brace on each side; one instanced mesh)
+    const cg = crateGeo(S * 0.8, CRATE_H, S * 0.8);
+    const ci = new THREE.InstancedMesh(cg, matCrateV, crateCells.length); ci.castShadow = true; ci.receiveShadow = true;
+    crateCells.forEach(([x, z], i) => { m4.makeRotationY(((x * 7 + z * 3) % 4) * Math.PI / 2); m4.setPosition(x * S + S / 2, 0, z * S + S / 2); ci.setMatrixAt(i, m4); ci.setColorAt(i, _col.setHSL(0.08, 0.25, 0.82 + ((x * 13 + z * 7) % 5) * 0.04)); });
+    ci.instanceMatrix.needsUpdate = true; if (ci.instanceColor) ci.instanceColor.needsUpdate = true; mg.add(ci);
   }
 
   // ---------- v2.0 raised floors, stairs and props (merged per material: a handful of draw calls per map)
@@ -475,9 +502,9 @@ function init(ctx) {
     const K = ctx.KINDS || {};
     for (const b of M.boxes || []) {
       const kind = b[2], k = K[kind]; if (!k) continue;
-      const ry = b[3] || 0, cx = b[0] * S, cz = b[1] * S, col = b[4] != null ? b[4] : 0xffffff, cs = Math.cos(ry), sn = Math.sin(ry);
+      const ry = b[3] || 0, cx = b[0] * S, cz = b[1] * S, col = b[4] != null ? b[4] : 0xffffff, cs = Math.cos(ry), sn = Math.sin(ry), y0 = b[5] || 0;
       // local (lx, lz) -> world
-      const P = (key, geoFn) => { const g = geoFn(); g.rotateY(ry); g.translate(cx, 0, cz); put(key, g); };
+      const P = (key, geoFn) => { const g = geoFn(); g.rotateY(ry); g.translate(cx, y0, cz); put(key, g); };
       const B = (key, w, h, d, lx, y, lz, c, uvs) => P(key, () => bx(w, h, d, lx, y, lz, 0, c, uvs));
       const C = (key, r0, r1, h, seg, lx, y, lz, c, rx, rz) => P(key, () => cyl(r0, r1, h, seg, lx, y, lz, c, rx, rz));
       const darker = (c, f) => { _col.set(c); return _col.multiplyScalar(f).getHex(); };
@@ -487,15 +514,27 @@ function init(ctx) {
         B('col', 0.05, 2.3, 2.2, 3.01, 1.3, 0, darker(col, 0.75)); for (const sz of [-0.5, 0.5]) B('col', 0.04, 2.3, 0.05, 3.04, 1.3, sz, 0x333333);
       } else if (kind === 'car' || kind === 'truck') {
         const L = k.w, Wd = k.d;
+        const wheel = (x, z, r, wdt) => { C('col', r, r, wdt, 16, x, r, z, 0x141414, Math.PI / 2); C('col', r * 0.62, r * 0.62, wdt + 0.02, 12, x, r, z, 0xb8bcc0, Math.PI / 2); C('col', r * 0.22, r * 0.22, wdt + 0.04, 8, x, r, z, 0x555a60, Math.PI / 2); };
         if (kind === 'car') {
-          B('col', L, 0.62, Wd, 0, 0.62, 0, col); B('col', L * 0.52, 0.5, Wd * 0.9, -0.2, 1.17, 0, 0x26323e); B('col', L * 0.48, 0.07, Wd * 0.86, -0.2, 1.44, 0, col);
-          B('col', 0.12, 0.25, Wd * 0.95, L / 2, 0.45, 0, 0x2a2a2a); B('col', 0.12, 0.25, Wd * 0.95, -L / 2, 0.45, 0, 0x2a2a2a);
-          for (const sz of [-0.62, 0.62]) { B('col', 0.05, 0.12, 0.3, L / 2 + 0.03, 0.72, sz, 0xfff4c0); B('col', 0.05, 0.12, 0.3, -L / 2 - 0.03, 0.72, sz, 0xc01010); }
-          for (const sx of [-1.35, 1.35]) for (const sz of [-0.82, 0.82]) C('col', 0.34, 0.34, 0.26, 14, sx, 0.34, sz, 0x161616, Math.PI / 2);
+          // v2.1 sedan: shaped body (side profile extruded), glass cabin, wheel arches, bumpers, lights, mirrors, wheels with rims
+          P('paint', () => { const g = prof([[-L / 2, 0.32], [-L / 2 + 0.05, 0.78], [-L / 2 + 0.95, 0.84], [-L / 2 + 1.25, 0.86], [L / 2 - 1.1, 0.86], [L / 2 - 0.12, 0.74], [L / 2, 0.62], [L / 2, 0.32]], Wd); g.rotateY(-Math.PI / 2); g.scale(1, 1, 1); return colorize(projUVg(g, 0.5), col); });
+          P('glass', () => colorize(projUVg(prof([[-L / 2 + 1.0, 0.85], [-L / 2 + 1.45, 1.36], [L / 2 - 1.75, 1.38], [L / 2 - 1.2, 0.85]], Wd * 0.86).rotateY(-Math.PI / 2), 0.5), 0xffffff));
+          B('paint', L * 0.36, 0.05, Wd * 0.84, -0.18, 1.4, 0, col); // roof
+          for (const sz of [-1, 1]) { B('col', 0.06, 0.48, 0.05, -L / 2 + 1.45 + 0.02, 1.12, sz * Wd * 0.42, darker(col, 0.6)); B('col', 0.06, 0.5, 0.05, L / 2 - 1.75, 1.12, sz * Wd * 0.42, darker(col, 0.6)); }
+          B('col', 0.16, 0.22, Wd * 1.0, L / 2 + 0.02, 0.42, 0, 0x2a2a2a); B('col', 0.16, 0.22, Wd * 1.0, -L / 2 - 0.02, 0.42, 0, 0x2a2a2a);
+          for (const sz of [-0.62, 0.62]) { B('col', 0.05, 0.12, 0.32, L / 2 + 0.01, 0.68, sz, 0xfff4c0); B('col', 0.05, 0.12, 0.32, -L / 2 - 0.01, 0.7, sz, 0xc01010); }
+          B('col', 0.05, 0.1, 0.5, L / 2 + 0.03, 0.5, 0, 0x404448); // grille
+          for (const sz of [-1, 1]) B('col', 0.14, 0.08, 0.1, 0.55, 1.0, sz * (Wd / 2 + 0.05), darker(col, 0.8)); // mirrors
+          for (const sx of [-1.3, 1.3]) for (const sz of [-1, 1]) { wheel(sx, sz * (Wd / 2 - 0.12), 0.33, 0.24); B('col', 0.8, 0.06, 0.1, sx, 0.68, sz * (Wd / 2 + 0.01), 0x1a1a1a); }
+          B('col', L * 0.9, 0.08, Wd * 0.9, 0, 0.26, 0, 0x1a1a1a); // undertray
         } else {
-          B('corr', 5.2, 2.9, 2.5, -1.1, 1.85, 0, col, 1.5); B('col', 2.1, 2.3, 2.4, 2.65, 1.55, 0, 0x2a4a7a); B('col', 0.1, 0.8, 2.1, 3.71, 2.1, 0, 0x26323e);
-          B('col', 7.4, 0.3, 2.3, 0, 0.55, 0, 0x2a2a2a);
-          for (const sx of [-2.8, -1.6, 2.6]) for (const sz of [-1.1, 1.1]) C('col', 0.48, 0.48, 0.34, 14, sx, 0.48, sz, 0x161616, Math.PI / 2);
+          B('corr', 5.2, 2.9, 2.5, -1.1, 1.85, 0, col, 1.5);
+          P('paint', () => colorize(projUVg(prof([[1.55, 0.5], [1.55, 2.85], [3.0, 2.85], [3.72, 1.9], [3.72, 0.5]], 2.4).rotateY(-Math.PI / 2), 0.5), 0x2a4a7a));
+          P('glass', () => colorize(projUVg(prof([[3.05, 2.7], [3.62, 1.95], [3.64, 1.75], [3.05, 1.75]], 2.2).rotateY(-Math.PI / 2), 0.5), 0xffffff));
+          for (const sz of [-1, 1]) B('glass', 0.9, 0.7, 0.04, 2.45, 2.3, sz * 1.21, 0xffffff);
+          B('col', 7.4, 0.3, 2.3, 0, 0.55, 0, 0x2a2a2a); B('col', 0.2, 0.3, 2.5, 3.78, 0.6, 0, 0x2a2a2a);
+          for (const sz of [-0.85, 0.85]) B('col', 0.05, 0.16, 0.3, 3.74, 0.85, sz, 0xfff4c0);
+          for (const sx of [-2.8, -1.6, 2.6]) for (const sz of [-1, 1]) wheel(sx, sz * 1.05, 0.48, 0.34);
         }
       } else if (kind === 'forklift') {
         B('col', 1.6, 1.0, 1.15, -0.2, 0.75, 0, 0xe0a81a); B('col', 0.6, 0.5, 1.1, -0.8, 1.45, 0, 0x2a2a2a);
@@ -534,9 +573,43 @@ function init(ctx) {
         B('col', 3.0, 1.35, 0.12, 0, 0.68, 0, 0x6a7a8c); B('col', 3.02, 0.05, 0.14, 0, 1.37, 0, 0xb0b4b8);
       } else if (kind === 'sofa') {
         B('col', 2.2, 0.45, 0.9, 0, 0.23, 0, 0x2a5a5a); B('col', 2.2, 0.5, 0.2, 0, 0.65, 0.35, 0x2a5a5a); for (const sx of [-1.0, 1.0]) B('col', 0.2, 0.6, 0.9, sx, 0.3, 0, 0x244c4c);
+      } else if (kind === 'crate' || kind === 'crate2' || kind === 'crate2l') {
+        // v2.1 framed crates: crate2 = two stacked, crate2l = one stacked crate plus a single crate beside it (the climbing step)
+        const one = (lx, y, rot) => P('wood', () => { const g = crateGeo(1.2, 1.2, 1.2); g.rotateY(rot || 0); g.translate(lx, y, 0); return g; });
+        one(0, 0, 0); if (kind !== 'crate') one(0.02, 1.2, 0.08); if (kind === 'crate2l') one(-1.2, 0, Math.PI / 2);
+      } else if (kind === 'wallseg') {
+        // v2.1 half wall (cover you can peek over): block wall with a capstone
+        B('side', 3.0, 1.05, 0.35, 0, 0.525, 0, 0xf0ece4, 1.5); B('side', 3.1, 0.1, 0.45, 0, 1.1, 0, 0xd8d2c8, 1.5);
       } else if (kind === 'planterbox') {
         B('stone', 1.2, 0.9, 1.2, 0, 0.45, 0, 0xffffff, 1); P('col', () => { const g = new THREE.IcosahedronGeometry(0.62, 1); g.translate(0, 1.25, 0); return colorize(g, 0x4e7a34); });
       }
+    }
+    // v2.1 catwalk decks: slab with an edge trim, railings on open edges, support posts (collision comes from game.js)
+    for (const d of M.decks || []) {
+      const x0 = d[0] * S, z0 = d[1] * S, x1 = (d[2] + 1) * S, z1 = (d[3] + 1) * S, h = d[4], w = x1 - x0, dd = z1 - z0, deckKey = d[5] === 'stone' ? 'concrete' : (th.platTex === 'grate' || !th.platTex ? 'grate' : platKey);
+      put(deckKey, bx(w, 0.04, dd, (x0 + x1) / 2, h - 0.02, (z0 + z1) / 2, 0, 0xffffff, 2));
+      put(d[5] === 'stone' ? 'concrete' : 'metal', bx(w, 0.16, dd, (x0 + x1) / 2, h - 0.12, (z0 + z1) / 2, 0, 0xb8b8b8, 2));
+      for (const [ax, az, lw, ld] of [[(x0 + x1) / 2, z0 + 0.03, w, 0.06], [(x0 + x1) / 2, z1 - 0.03, w, 0.06], [x0 + 0.03, (z0 + z1) / 2, 0.06, dd], [x1 - 0.03, (z0 + z1) / 2, 0.06, dd]]) put('col', bx(lw, 0.2, ld, ax, h - 0.1, az, 0, th.rail || 0xd8b020));
+      // underside joists so the deck reads as a real platform from below
+      for (let x = x0 + 1.5; x < x1 - 0.5; x += 1.5) put('col', bx(0.1, 0.18, dd - 0.1, x, h - 0.29, (z0 + z1) / 2, 0, 0x3a3a3c));
+    }
+    for (const r of (ctx.DECKPARTS || {}).rails || []) {
+      const along = r.along, len = along === 'x' ? r.x1 - r.x0 : r.z1 - r.z0, cxr = (r.x0 + r.x1) / 2, czr = (r.z0 + r.z1) / 2;
+      put('col', bx(along === 'x' ? len : 0.06, 0.06, along === 'x' ? 0.06 : len, cxr, r.h0 + 1.02, czr, 0, th.rail || 0xd8b020));
+      put('col', bx(along === 'x' ? len : 0.04, 0.04, along === 'x' ? 0.04 : len, cxr, r.h0 + 0.55, czr, 0, 0x3a3a3c));
+      for (const o of [-len / 2 + 0.05, 0, len / 2 - 0.05]) put('col', bx(0.05, 1.0, 0.05, cxr + (along === 'x' ? o : 0), r.h0 + 0.5, czr + (along === 'x' ? 0 : o), 0, 0x2a2a2c));
+      put('col', bx(along === 'x' ? len : 0.03, 0.1, along === 'x' ? 0.03 : len, cxr, r.h0 + 0.05, czr, 0, 0x2a2a2c)); // kick plate
+    }
+    for (const pp of (ctx.DECKPARTS || {}).posts || []) { put('metal', bx(0.18, pp.h, 0.18, pp.x, pp.h / 2, pp.z, 0, 0x9a9a9a, 1)); put('col', bx(0.3, 0.04, 0.3, pp.x, 0.02, pp.z, 0, 0x3a3a3c)); }
+    // v2.1 map ceiling (de_ofisu): tiled roof seen from below with light panels; it casts no shadow so the floor stays lit
+    if (M.ceil) {
+      const cg = new THREE.PlaneGeometry(MW, MH); cg.rotateX(Math.PI / 2); cg.translate(MW / 2, M.ceil, MH / 2);
+      const cuv = cg.attributes.uv; for (let i = 0; i < cuv.count; i++) cuv.setXY(i, cuv.getX(i) * MW / 2.4, cuv.getY(i) * MH / 2.4);
+      const cm = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ map: texCache('ceiltile'), side: THREE.FrontSide })); cm.receiveShadow = false; cm.castShadow = false; mg.add(cm);
+      const lp = [];
+      for (let z = 0; z < GH; z++) for (let x = 0; x < GW; x++) if (G(x, z) !== WALL && (x + z) % 2 === 0) lp.push([x * S + S / 2, z * S + S / 2]);
+      const li = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.04, 0.6), new THREE.MeshBasicMaterial({ color: 0xfffaf0 }), lp.length);
+      lp.forEach(([x, z], i) => { m4.makeTranslation(x, M.ceil - 0.02, z); li.setMatrixAt(i, m4); }); li.instanceMatrix.needsUpdate = true; mg.add(li);
     }
     const mats = {
       side: new THREE.MeshLambertMaterial({ map: texCache(th.platTex === 'wood' ? 'planks' : th.platTex === 'stone' ? 'stoneblock' : 'concrete'), vertexColors: true }),
@@ -546,6 +619,8 @@ function init(ctx) {
       metal: new THREE.MeshLambertMaterial({ map: matMetal.map, vertexColors: true }),
       wood: new THREE.MeshLambertMaterial({ map: texCache('planks'), vertexColors: true }),
       corr: new THREE.MeshLambertMaterial({ map: texCache('corrugated'), vertexColors: true }),
+      paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.35, envMap: ENV, envMapIntensity: 0.9 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x1a2632, roughness: 0.06, metalness: 0.7, envMap: ENV, envMapIntensity: 1.3 }),
       col: new THREE.MeshLambertMaterial({ vertexColors: true })
     };
     mats.wood.map = matCrate.map; // the crate planks for props
@@ -752,14 +827,14 @@ function init(ctx) {
   // barrels (instanced)
   {
     const spots = M.barrels || [];
-    const bg = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 12);
-    const bi = new THREE.InstancedMesh(bg, matMetal, spots.length); bi.castShadow = true; bi.receiveShadow = true;
+    const bg = barrelGeo(), bcols = [0x8a2a1e, 0x2a4a7a, 0x3a5a2a, 0xb0a040, 0x6a6a6a];
+    const bi = new THREE.InstancedMesh(bg, matBarrel, spots.length); bi.castShadow = true; bi.receiveShadow = true;
     spots.forEach(([cx, cz], i) => {
       const x = cx * S, z = cz * S;
-      m4.makeRotationY(Math.random() * 6.28); m4.setPosition(x, 0.53, z); bi.setMatrixAt(i, m4);
+      m4.makeRotationY(Math.random() * 6.28); m4.setPosition(x, 0, z); bi.setMatrixAt(i, m4); bi.setColorAt(i, _col.set(bcols[i % bcols.length]).lerp(_c2.set(0xffffff), 0.35));
       addProp({ x0: x - 0.42, z0: z - 0.42, x1: x + 0.42, z1: z + 0.42, h: 1.05 });
     });
-    bi.instanceMatrix.needsUpdate = true; dressing.add(bi);
+    bi.instanceMatrix.needsUpdate = true; if (bi.instanceColor) bi.instanceColor.needsUpdate = true; dressing.add(bi);
   }
   // sandbag walls (instanced bags)
   {
@@ -944,7 +1019,7 @@ function init(ctx) {
 
   // ---------- weapon models (shared by first-person viewmodel, bots' hands and the skins preview)
   const GUNC = {
-    ak47: [0x2c2b2d, 0x8b4f22, true], galil: [0x34342f, 0x7d7152], m4a1: [0x2a2b2e, 0x2f3034], famas: [0x4a4d4a, 0x3a3c3a],
+    ak47: [0x2c2b2d, 0x8b4f22, true], galil: [0x34342f, 0x7d7152], m4a1: [0x2a2b2e, 0x2f3034], famas: [0x3b3e3c, 0x2e302f],
     mp5: [0x2b2c30, 0x232427], pump: [0x2a2a2c, 0x6e4421, true], awp: [0x4d5a3c, 0x4d5a3c], glock: [0x2b2c2e, 0x232325], usp: [0x2e2f31, 0x262628],
     deagle: [0x9a9892, 0x2a2a2a], knife: [0xb9bbbe, 0x2a2622], he: [0x3c5230, 0x3c5230]
   };
@@ -954,7 +1029,7 @@ function init(ctx) {
     const parts = { body: [], furn: [], dark: [], metal: [], lens: [] };
     const A = (role, geo, x, y, z, r, s) => parts[role].push({ geo: xf(geo, [x || 0, y || 0, z || 0], r, s) });
     let mz = -0.6, mzY = 0.01, grip = [0, -0.075, 0.05], fore = [-0.004, -0.045, -0.36];
-    if (id === 'ak47' || id === 'galil') {
+    if (id === 'ak47') {
       A('body', rbox(0.048, 0.07, 0.36, 0.01), 0, 0, -0.12);
       A('body', cylZ(0.021, 0.021, 0.3, 14), 0, 0.03, -0.11, null, [1.05, 1, 1]);
       A('furn', prof([[-0.05, 0.025], [-0.05, -0.03], [-0.3, -0.075], [-0.338, -0.08], [-0.338, 0.006], [-0.3, 0.014]], 0.04));
@@ -972,7 +1047,43 @@ function init(ctx) {
       for (const z of [-0.2, -0.04]) { A('metal', new THREE.SphereGeometry(0.004, 6, 4), 0.025, -0.005, z); A('metal', new THREE.SphereGeometry(0.004, 6, 4), -0.025, -0.005, z); }
       A('metal', rbox(0.004, 0.012, 0.07, 0.001), 0.026, 0.012, -0.06);
       mz = -0.69; mzY = 0.008; grip = [0, -0.075, 0.05]; fore = [-0.004, -0.045, -0.385];
-    } else if (id === 'm4a1' || id === 'famas') {
+    } else if (id === 'galil') {
+      // v2.1 Galil: AK-pattern receiver with a top rail, ribbed polymer handguard, near-straight 35 rd mag, skeleton folding stock, tall front sight
+      A('body', rbox(0.048, 0.07, 0.34, 0.008), 0, 0, -0.11);
+      A('dark', rbox(0.026, 0.012, 0.3, 0.002), 0, 0.041, -0.12);
+      for (let i = 0; i < 12; i++) A('dark', rbox(0.03, 0.006, 0.012, 0.001), 0, 0.05, -0.255 + i * 0.024);
+      A('furn', rbox(0.056, 0.06, 0.2, 0.012), 0, -0.004, -0.39);
+      for (let i = 0; i < 6; i++) { A('dark', rbox(0.058, 0.008, 0.016, 0.002), 0, 0.012, -0.31 - i * 0.032); A('dark', rbox(0.058, 0.008, 0.016, 0.002), 0, -0.022, -0.31 - i * 0.032); }
+      A('dark', cylZ(0.011, 0.011, 0.2, 12), 0, 0.008, -0.57); A('dark', cylZ(0.017, 0.015, 0.06, 12), 0, 0.008, -0.69);
+      A('dark', rbox(0.022, 0.07, 0.022, 0.006), 0, 0.04, -0.6); A('dark', rbox(0.006, 0.03, 0.006, 0.002), 0, 0.085, -0.6); // front sight tower
+      A('furn', prof([[0.03, -0.03], [0.1, -0.03], ['q', 0.108, -0.12, 0.125, -0.215], [0.07, -0.222], ['q', 0.048, -0.13, 0.03, -0.03]], 0.03)); // straight mag
+      A('dark', rbox(0.034, 0.012, 0.06, 0.003), 0, -0.222, -0.098);
+      A('dark', prof([[-0.03, -0.03], [-0.07, -0.03], [-0.1, -0.135], [-0.062, -0.142]], 0.034));
+      A('dark', tguard(-0.035, 0.01));
+      // skeleton stock: two tubes, a brace and a rubber butt pad
+      A('dark', cylZ(0.009, 0.009, 0.25, 8), 0, 0.02, 0.18); A('dark', cylZ(0.009, 0.009, 0.24, 8), 0, -0.05, 0.18, [-0.12, 0, 0]);
+      A('dark', rbox(0.04, 0.12, 0.025, 0.01), 0, -0.02, 0.305); A('dark', rbox(0.014, 0.07, 0.012, 0.003), 0, -0.015, 0.12);
+      A('metal', rbox(0.006, 0.04, 0.012, 0.002), 0.028, 0.02, -0.04); // charging handle (vertical, Galil style)
+      A('metal', rbox(0.004, 0.014, 0.05, 0.001), 0.026, -0.004, -0.13);
+      mz = -0.725; mzY = 0.008; grip = [0, -0.075, 0.05]; fore = [-0.004, -0.04, -0.39];
+    } else if (id === 'famas') {
+      // v2.1 FAMAS: bullpup body that runs back to the shoulder, long carry handle, magazine behind the grip, short barrel with bipod legs
+      A('body', rbox(0.05, 0.085, 0.56, 0.018), 0, -0.005, 0.03);
+      A('furn', rbox(0.056, 0.05, 0.2, 0.016), 0, -0.02, -0.32);
+      for (let i = 0; i < 5; i++) A('dark', rbox(0.058, 0.01, 0.018, 0.002), 0, -0.02, -0.26 - i * 0.03);
+      A('furn', rbox(0.052, 0.13, 0.07, 0.02), 0, -0.035, 0.28); A('dark', rbox(0.056, 0.13, 0.02, 0.006), 0, -0.035, 0.32); // butt + pad
+      // carry handle with the sight channel, front and rear posts
+      A('body', rbox(0.022, 0.018, 0.44, 0.006), 0, 0.088, -0.07); A('dark', rbox(0.008, 0.006, 0.4, 0.001), 0, 0.099, -0.07);
+      A('body', prof([[0.27, 0.035], [0.3, 0.035], [0.29, 0.09], [0.25, 0.09]], 0.022)); A('body', prof([[-0.12, 0.035], [-0.15, 0.035], [-0.14, 0.09], [-0.1, 0.09]], 0.022));
+      A('dark', cylZ(0.011, 0.011, 0.2, 12), 0, 0.0, -0.5); A('dark', cylZ(0.017, 0.017, 0.07, 12), 0, 0.0, -0.62);
+      A('dark', cylZ(0.004, 0.004, 0.22, 6), 0.022, -0.03, -0.4, [0.08, 0, 0]); A('dark', cylZ(0.004, 0.004, 0.22, 6), -0.022, -0.03, -0.4, [0.08, 0, 0]); // folded bipod
+      A('dark', prof([[0.1, -0.045], [0.05, -0.045], [0.022, -0.14], [0.062, -0.146]], 0.032)); // pistol grip
+      A('dark', prof([[0.02, -0.045], [0.18, -0.045], [0.18, -0.06], [0.07, -0.08], [0.02, -0.065]], 0.04)); // full-length trigger guard
+      A('dark', prof([[-0.08, -0.045], [-0.15, -0.045], [-0.155, -0.15], [-0.085, -0.15]], 0.026)); // 25 rd mag behind the grip
+      A('metal', rbox(0.012, 0.012, 0.03, 0.003), 0, 0.07, -0.08); // charging handle under the carry handle
+      A('dark', rbox(0.003, 0.03, 0.08, 0.001), 0.026, 0.0, 0.12); // ejection port
+      mz = -0.66; mzY = 0.0; grip = [0, -0.085, -0.05]; fore = [-0.004, -0.045, -0.3];
+    } else if (id === 'm4a1') {
       A('body', rbox(0.046, 0.055, 0.32, 0.008), 0, 0.012, -0.12);
       A('body', rbox(0.04, 0.045, 0.19, 0.008), 0, -0.035, -0.06);
       A('dark', rbox(0.024, 0.012, 0.3, 0.003), 0, 0.045, -0.12); A('dark', rbox(0.024, 0.03, 0.04, 0.004), 0, 0.065, -0.01);
@@ -1083,116 +1194,242 @@ function init(ctx) {
     for (const role in G3.roles) { const m = new THREE.Mesh(G3.roles[role], (matFn || gunMat)(id, role, skinId)); m.castShadow = true; g.add(m); }
     return g;
   }
-  function randomSkinFor(id) { if (!SK || id === 'he') return null; const l = SK.forWeapon(id); return l.length && Math.random() < (id === 'knife' ? 0.35 : 0.65) ? l[Math.floor(Math.random() * l.length)].id : null; }
+  function randomSkinFor(id) { // bots roll a finish with a float and seed from a small set (keeps the texture cache bounded)
+    if (!SK || id === 'he') return null; const l = SK.forWeapon(id); if (!l.length || Math.random() >= (id === 'knife' ? 0.35 : 0.65)) return null;
+    const f = l[Math.floor(Math.random() * l.length)].id; if (!SK.keyOf) return f;
+    const r = SK.range(f), fl = r[0] + [0.03, 0.12, 0.3, 0.6][Math.floor(Math.random() * 4)] * (r[1] - r[0]);
+    return SK.keyOf(f, fl, [11, 222, 444, 777][Math.floor(Math.random() * 4)]);
+  }
 
-  // ---------- bot models: smooth humanoids (lathe torso, capsule limbs, helmet / balaclava), vertex coloured, one shared material
-  const botMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.0, flatShading: false });
-  const SKINC = 0xc99872;
+  // ---------- v2.1 bot models: proportioned soldiers built from lofted (elliptical) sections, one material per team.
+  // Every vertex carries colour plus mparam = (camo amount, fabric bump amount, roughness factor), so cloth shows the team camo and
+  // weave, skin and plastic stay smooth, and the whole body is one draw call per limb segment.
+  const SKINC = 0xc99872, SKIN2 = 0xb98762;
   const TEAMC = {
-    T:  { band: 0xd01426, plate: 0x6a6440, shirt: 0xb89a68, pants: 0x7d6a44, vest: 0x5f5a36, pouch: 0x4c4729, mask: 0x272421, cap: 0x5a5134, boots: 0x2a2018, glove: 0x3a2d1e, belt: 0x3a2f20, pad: 0x4c4729, forearm: SKINC },
-    CT: { band: 0x2f86e8, plate: 0x34425e, shirt: 0x5f6f8c, pants: 0x3e4c66, vest: 0x2c3852, pouch: 0x24304a, helmet: 0x3a4a62, visor: 0x151b26, boots: 0x16181c, glove: 0x23272e, belt: 0x20242c, pad: 0x262d3c, forearm: 0x5a6a86 }
+    T:  { band: 0xd01426, shirt: 0xe8dcc4, pants: 0xd8ccb0, vest: 0x7a6a48, plate: 0x6f6040, pouch: 0x665838, strap: 0x5a4c30, pack: 0x5d5034, mask: 0x2a2724, cap: 0x6a5c3a,
+      boots: 0x6a5236, sole: 0x2a221a, glove: 0x3e3226, belt: 0x4a3e28, pad: 0x4a4232, holster: 0x2a2622, camo: ['#b9a57c', '#8a7550', '#d8c8a0', '#5e4c32', '#a89068'] },
+    CT: { band: 0x2f86e8, shirt: 0xd8dde6, pants: 0xc8ced8, vest: 0x2c3446, plate: 0x283040, pouch: 0x262e3e, strap: 0x1e2430, pack: 0x262e3e, helmet: 0x3a4558, visor: 0x14181e,
+      boots: 0x1c1d20, sole: 0x111214, glove: 0x1c1e22, belt: 0x1e2228, pad: 0x1c2028, holster: 0x15171a, camo: ['#56627a', '#3a445a', '#7a8496', '#262c3a', '#68728a'] }
   };
-  const ARM_L1 = 0.31, ARM_L2 = 0.34;
+  const ARM_L1 = 0.3, ARM_L2 = 0.3;
+  // tileable camo + a fabric weave bump, painted once per team
+  function camoCanvas(team) {
+    const C = TEAMC[team].camo, SZ = 256, c = cnv(SZ), g = c.getContext('2d'); let sd = team === 'T' ? 11 : 29; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    g.fillStyle = C[0]; g.fillRect(0, 0, SZ, SZ);
+    for (let layer = 1; layer < C.length; layer++) for (let i = 0; i < (layer === 3 ? 10 : 16); i++) {
+      const x = R() * SZ, y = R() * SZ, r = (layer === 3 ? 6 : 12) + R() * (layer === 3 ? 10 : 26);
+      for (const ox of [-SZ, 0, SZ]) for (const oy of [-SZ, 0, SZ]) { g.fillStyle = C[layer]; g.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, rr = r * (0.6 + R() * 0.6); const px = x + ox + Math.cos(a) * rr, py = y + oy + Math.sin(a) * rr * 0.75; if (k) g.lineTo(px, py); else g.moveTo(px, py); } g.closePath(); g.fill(); }
+    }
+    for (let y = 0; y < SZ; y += 2) { g.fillStyle = `rgba(0,0,0,${0.05 + (y % 4 ? 0.03 : 0)})`; g.fillRect(0, y, SZ, 1); }
+    for (let x = 0; x < SZ; x += 2) { g.fillStyle = 'rgba(255,255,255,0.035)'; g.fillRect(x, 0, 1, SZ); }
+    noiseOver(g, SZ, SZ, 2500, 0.12);
+    return c;
+  }
+  function weaveCanvas() {
+    const SZ = 128, c = cnv(SZ), g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, SZ, SZ);
+    for (let y = 0; y < SZ; y += 4) for (let x = 0; x < SZ; x += 4) { const o = ((x + y) / 4) % 2; g.fillStyle = o ? '#a0a0a0' : '#606060'; g.fillRect(x, y, 4, 2); g.fillStyle = o ? '#5a5a5a' : '#9a9a9a'; g.fillRect(x, y + 2, 4, 2); }
+    noiseOver(g, SZ, SZ, 1200, 0.25); return c;
+  }
+  const weaveTex = makeTex(THREE, weaveCanvas(), 1, 1, aniso); weaveTex.colorSpace = THREE.NoColorSpace;
+  function patchBodyMat(m) {
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mparam;\nvarying vec3 vMP;').replace('#include <color_vertex>', '#include <color_vertex>\nvMP = mparam;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMP;')
+        .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D( map, vMapUv );\ndiffuseColor.rgb *= mix( vec3( 1.0 ), sampledDiffuseColor.rgb, vMP.x );\n#endif')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * vMP.z, 0.05, 1.0 );')
+        .replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace(/bumpScale \*/g, 'bumpScale * vMP.y *'));
+    };
+    m.customProgramCacheKey = () => 'hgbBody';
+    return m;
+  }
+  const bodyMats = {};
+  function bodyMat(team) {
+    if (bodyMats[team]) return bodyMats[team];
+    const t = makeTex(THREE, camoCanvas(team), 1, 1, aniso);
+    bodyMats[team] = patchBodyMat(new THREE.MeshStandardMaterial({ map: t, bumpMap: weaveTex, bumpScale: 1.6, vertexColors: true, roughness: 0.9, metalness: 0.0, envMap: ENV, envMapIntensity: 0.35 }));
+    return bodyMats[team];
+  }
+  // material presets for mparam: camo cloth, plain cloth/nylon, skin, hard plastic, rubber/leather, glass/lens
+  const MP = { camo: [1, 1, 1], cloth: [0, 1, 1], nylon: [0, 0.7, 0.92], skin: [0, 0.08, 0.72], hard: [0, 0.1, 0.5], leather: [0, 0.25, 0.62], lens: [0, 0, 0.12], metal: [0, 0.05, 0.45] };
+  // loft: elliptical (superellipse) rings along local y: [y, rx, rz, zOffset, xOffset]; n = squareness (2 = ellipse, 3-4 = boxier)
+  function loft(rings, seg, n, cap) {
+    seg = seg || 14; n = n || 2.0; const pos = [], idx = [], R = rings.length;
+    for (let r = 0; r < R; r++) {
+      const [y, rx, rz, zo, xo] = rings[r];
+      for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const px = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / n) * rx, pz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / n) * rz;
+        pos.push(px + (xo || 0), y, pz + (zo || 0));
+      }
+    }
+    for (let r = 0; r < R - 1; r++) for (let i = 0; i < seg; i++) { const a = r * (seg + 1) + i, b = a + seg + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    if (cap !== false) for (const r of [0, R - 1]) { const c = pos.length / 3; const [y, , , zo, xo] = rings[r]; pos.push(xo || 0, y, zo || 0); for (let i = 0; i < seg; i++) { const a = r * (seg + 1) + i; if (r === 0) idx.push(c, a, a + 1); else idx.push(c, a + 1, a); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    // ensure ring order produces outward normals (rings listed bottom to top)
+    return g;
+  }
+  // merge body parts [{geo, color, mp}] -> geometry with colour, mparam and box-projected UVs (camo scale ~ 0.45 m per tile)
+  function mergeBody(parts) {
+    const withMP = parts.map((pt) => { let g = pt.geo; if (g.index) { const ng = g.toNonIndexed(); g.dispose(); g = ng; } if (!g.attributes.normal) g.computeVertexNormals(); const n = g.attributes.position.count, a = new Float32Array(n * 3), m = pt.mp || MP.cloth; for (let i = 0; i < n; i++) { a[i * 3] = m[0]; a[i * 3 + 1] = m[1]; a[i * 3 + 2] = m[2]; } return { geo: g, color: pt.color, mp: a }; });
+    const out = merge(withMP.map((p) => ({ geo: p.geo.clone(), color: p.color })), true);
+    let o = 0; const total = out.attributes.position.count, mp = new Float32Array(total * 3);
+    for (const p of withMP) { mp.set(p.mp, o * 3); o += p.geo.attributes.position.count; p.geo.dispose(); }
+    out.setAttribute('mparam', new THREE.BufferAttribute(mp, 3));
+    projUV(out, 3.2);
+    return out;
+  }
   const botGeoCache = {};
-  const V2 = (r, y) => new THREE.Vector2(r, y);
   function botGeos(team) {
     if (botGeoCache[team]) return botGeoCache[team];
-    const C = TEAMC[team], P = (geo, color, p, r, s) => ({ geo: xf(geo, p, r, s), color });
-    const cap = (r, len, rs, cs) => new THREE.CapsuleGeometry(r, Math.max(0.001, len), Math.min(rs || 3, 3), Math.min(cs || 8, 8));
-    // torso in hips space (hips at 0.86 m): pelvis, rounded chest, shoulders, neck, vest with pouches, belt
-    const torso = merge([
-      P(new THREE.LatheGeometry([V2(0.001, -0.02), V2(0.15, -0.02), V2(0.155, 0.08), V2(0.17, 0.22), V2(0.19, 0.38), V2(0.19, 0.47), V2(0.165, 0.55), V2(0.1, 0.61), V2(0.001, 0.625)], 12), C.shirt, null, null, [1.2, 1, 0.72]),
-      P(new THREE.SphereGeometry(0.16, 10, 7), C.pants, [0, 0.0, 0], null, [1.12, 0.62, 0.82]),
-      P(new THREE.CylinderGeometry(0.188, 0.188, 0.05, 10), C.belt, [0, 0.05, 0], null, [1.02, 1, 0.74]),
-      P(new THREE.LatheGeometry([V2(0.172, 0.15), V2(0.2, 0.2), V2(0.206, 0.32), V2(0.204, 0.44), V2(0.186, 0.52), V2(0.165, 0.55)], 12), C.vest, null, null, [1.2, 1, 0.8]),
-      P(cap(0.036, 0.05, 3, 8), C.pouch, [-0.085, 0.27, -0.165], [0, 0, 0], [1.1, 1, 0.6]),
-      P(cap(0.036, 0.05, 3, 8), C.pouch, [0, 0.27, -0.168], [0, 0, 0], [1.1, 1, 0.6]),
-      P(cap(0.036, 0.05, 3, 8), C.pouch, [0.085, 0.27, -0.165], [0, 0, 0], [1.1, 1, 0.6]),
-      P(cap(0.03, 0.04, 3, 8), C.pouch, [0.12, 0.42, -0.15], [0, 0, 0.3], [1, 1, 0.6]),
-      P(cap(0.07, 0.12, 3, 10), C.pouch, [0, 0.36, 0.165], [0, 0, Math.PI / 2], [1, 1, 0.55]), // back pouch / radio
-      P(new THREE.SphereGeometry(0.078, 10, 7), C.shirt, [-0.205, 0.52, -0.01], null, [1, 0.9, 1]),
-      P(new THREE.SphereGeometry(0.078, 10, 7), C.shirt, [0.205, 0.52, -0.01], null, [1, 0.9, 1]),
-      P(new THREE.CylinderGeometry(0.052, 0.064, 0.13, 10), team === 'T' ? C.mask : SKINC, [0, 0.665, 0]),
-      // v2.0: armour plate carrier front/back, collar, team-colour chest stripe and radio antenna
-      P(new THREE.BoxGeometry(0.27, 0.2, 0.035), C.plate, [0, 0.4, -0.205], [-0.06, 0, 0]),
-      P(new THREE.BoxGeometry(0.28, 0.24, 0.035), C.plate, [0, 0.38, 0.19], [0.05, 0, 0]),
-      P(new THREE.BoxGeometry(0.2, 0.025, 0.02), C.band, [0, 0.47, -0.226], [-0.06, 0, 0]),
-      P(new THREE.TorusGeometry(0.075, 0.022, 6, 14), C.vest, [0, 0.6, 0], [Math.PI / 2, 0, 0], [1.15, 1, 1]),
-      P(new THREE.CylinderGeometry(0.004, 0.006, 0.32, 5), 0x111111, [0.07, 0.6, 0.2], [0.2, 0, 0])
-    ], true);
-    // head group space (head centre at hips + 0.78 = 1.64 m: matches the head hitbox at eye height + 0.03)
-    const face = (base) => [
-      P(new THREE.SphereGeometry(0.115, 10, 7), base, null, null, [0.95, 1.1, 1.02]),
-      P(new THREE.SphereGeometry(0.022, 6, 4), base, [0, -0.012, -0.116], null, [0.8, 1, 1]), // nose
-      P(new THREE.SphereGeometry(0.026, 6, 4), base, [-0.108, 0.0, 0.005], null, [0.5, 1, 0.8]),
-      P(new THREE.SphereGeometry(0.026, 6, 4), base, [0.108, 0.0, 0.005], null, [0.5, 1, 0.8])
+    const C = TEAMC[team], T = team === 'T';
+    const P = (geo, color, mp, p, r, s) => ({ geo: xf(geo, p, r, s), color, mp });
+    const sph = (r, ws, hs, ps, pl, ts, tl) => new THREE.SphereGeometry(r, ws || 12, hs || 9, ps || 0, pl == null ? Math.PI * 2 : pl, ts || 0, tl == null ? Math.PI : tl);
+    const cap = (r, len, rs, cs) => new THREE.CapsuleGeometry(r, Math.max(0.001, len), rs || 3, cs || 10);
+    const rb = (w, h, d, r) => rbox(w, h, d, r == null ? Math.min(w, h) * 0.25 : r);
+    // ---- torso (hips space, y = 0 at the hip joints): pelvis, abdomen, ribcage, shoulders, neck
+    const torsoParts = [
+      P(loft([[-0.09, 0.13, 0.1, 0.0], [-0.02, 0.165, 0.115, 0.0], [0.08, 0.16, 0.11, 0.0], [0.16, 0.148, 0.105, -0.005], [0.26, 0.155, 0.108, -0.008], [0.36, 0.175, 0.118, -0.01], [0.45, 0.188, 0.122, -0.008], [0.52, 0.182, 0.115, 0.0], [0.57, 0.15, 0.1, 0.005], [0.6, 0.075, 0.07, 0.008]], 18, 2.3), C.shirt, MP.camo),
+      P(sph(0.07, 12, 9), C.shirt, MP.camo, [-0.19, 0.515, 0.0], null, [1.1, 0.95, 1.05]), // deltoids
+      P(sph(0.07, 12, 9), C.shirt, MP.camo, [0.19, 0.515, 0.0], null, [1.1, 0.95, 1.05]),
+      P(sph(0.08, 12, 8), C.shirt, MP.camo, [-0.1, 0.575, 0.01], null, [1.25, 0.62, 0.95]), // trapezius
+      P(sph(0.08, 12, 8), C.shirt, MP.camo, [0.1, 0.575, 0.01], null, [1.25, 0.62, 0.95]),
+      P(loft([[0.56, 0.066, 0.066, 0.01], [0.64, 0.06, 0.06, 0.012], [0.72, 0.055, 0.056, 0.02]], 12), T ? C.mask : SKINC, T ? MP.cloth : MP.skin), // neck
+      P(sph(0.16, 14, 8), C.pants, MP.camo, [0, -0.02, 0], null, [1.05, 0.6, 0.72]), // seat
+      // belt with buckle and loops
+      P(loft([[0.05, 0.168, 0.118], [0.1, 0.168, 0.118]], 18, 2.4), C.belt, MP.nylon),
+      P(rb(0.07, 0.045, 0.02, 0.005), 0x8a8a84, MP.metal, [0, 0.075, -0.122]),
+      // plate carrier: front and back plates over a cummerbund, shoulder straps, padded collar edge
+      P(loft([[0.12, 0.176, 0.124, -0.002], [0.2, 0.172, 0.122, -0.004], [0.28, 0.178, 0.124, -0.006]], 18, 2.6), C.vest, MP.nylon), // cummerbund
+      P(rb(0.3, 0.3, 0.05, 0.03), C.plate, MP.nylon, [0, 0.36, -0.135], [-0.05, 0, 0]),
+      P(rb(0.31, 0.32, 0.05, 0.03), C.plate, MP.nylon, [0, 0.35, 0.13], [0.04, 0, 0]),
+      P(rb(0.07, 0.03, 0.2, 0.01), C.strap, MP.nylon, [-0.12, 0.545, 0.0], [0, 0, -0.22]),
+      P(rb(0.07, 0.03, 0.2, 0.01), C.strap, MP.nylon, [0.12, 0.545, 0.0], [0, 0, 0.22]),
+      // MOLLE: three rifle mag pouches, admin pouch, side radio pouch with antenna, grenade pouch, dump pouch, team stripe
+      ...[-0.085, 0, 0.085].map((x) => P(rb(0.072, 0.11, 0.05, 0.012), C.pouch, MP.nylon, [x, 0.27, -0.172], [-0.05, 0, 0])),
+      ...[-0.085, 0, 0.085].map((x) => P(rb(0.074, 0.025, 0.054, 0.008), C.strap, MP.nylon, [x, 0.33, -0.172], [-0.05, 0, 0])),
+      P(rb(0.16, 0.08, 0.035, 0.012), C.pouch, MP.nylon, [0, 0.43, -0.168], [-0.05, 0, 0]),
+      P(rb(0.12, 0.02, 0.01, 0.003), C.band, MP.nylon, [0, 0.48, -0.16], [-0.05, 0, 0]),
+      P(rb(0.05, 0.13, 0.07, 0.012), C.pouch, MP.nylon, [0.188, 0.27, 0.03]),
+      P(new THREE.CylinderGeometry(0.004, 0.006, 0.34, 5), 0x111111, MP.hard, [0.19, 0.48, 0.05], [0.12, 0, -0.08]),
+      P(new THREE.CylinderGeometry(0.03, 0.03, 0.07, 10), C.pouch, MP.nylon, [-0.19, 0.24, -0.02]),
+      P(rb(0.12, 0.1, 0.06, 0.02), C.pouch, MP.nylon, [-0.15, 0.02, 0.1], [0, 0.4, 0]),
+      // collar
+      P(new THREE.TorusGeometry(0.078, 0.03, 6, 16), C.vest, MP.nylon, [0, 0.615, 0.008], [Math.PI / 2, 0, 0], [1.2, 1, 1])
     ];
+    if (T) torsoParts.push( // assault pack: body, lid, side pouches, straps, hydration tube
+      P(rb(0.28, 0.36, 0.14, 0.04), C.pack, MP.nylon, [0, 0.34, 0.225]),
+      P(rb(0.29, 0.08, 0.15, 0.03), C.strap, MP.nylon, [0, 0.53, 0.228], [0.1, 0, 0]),
+      P(rb(0.06, 0.18, 0.08, 0.02), C.pouch, MP.nylon, [-0.165, 0.3, 0.22]), P(rb(0.06, 0.18, 0.08, 0.02), C.pouch, MP.nylon, [0.165, 0.3, 0.22]),
+      P(rb(0.22, 0.12, 0.03, 0.01), C.pouch, MP.nylon, [0, 0.26, 0.305]),
+      P(cap(0.008, 0.3, 2, 6), 0x222222, MP.hard, [0.11, 0.42, -0.12], [0.3, 0, 0.1]));
+    else torsoParts.push( // CT: hydration carrier and a radio on the back panel
+      P(rb(0.24, 0.3, 0.06, 0.02), C.pouch, MP.nylon, [0, 0.33, 0.185]), P(rb(0.08, 0.14, 0.05, 0.015), 0x15181c, MP.hard, [0.08, 0.42, 0.22]),
+      P(new THREE.CylinderGeometry(0.004, 0.006, 0.3, 5), 0x111111, MP.hard, [0.1, 0.62, 0.22], [0.15, 0, 0]));
+    const torso = mergeBody(torsoParts);
+    // ---- head (head space, centre 0.78 above the hips = 1.64 m, which matches the head hitbox)
+    const faceSkin = T ? C.mask : SKINC;
+    const skull = [
+      P(sph(0.1, 16, 12), faceSkin, T ? MP.cloth : MP.skin, [0, 0.01, 0.005], null, [0.92, 1.12, 1.05]),
+      P(loft([[-0.095, 0.045, 0.045, -0.035], [-0.07, 0.07, 0.07, -0.02], [-0.03, 0.085, 0.085, -0.01], [0.0, 0.088, 0.09, 0.0]], 14), faceSkin, T ? MP.cloth : MP.skin), // jaw / chin
+      P(sph(0.02, 8, 6), faceSkin, T ? MP.cloth : MP.skin, [0, -0.01, -0.1], null, [0.75, 1.1, 1.0]), // nose
+      P(sph(0.024, 8, 6), faceSkin, T ? MP.cloth : MP.skin, [-0.094, 0.0, 0.01], null, [0.45, 1, 0.8]), // ears
+      P(sph(0.024, 8, 6), faceSkin, T ? MP.cloth : MP.skin, [0.094, 0.0, 0.01], null, [0.45, 1, 0.8]),
+      P(sph(0.03, 10, 6), faceSkin, T ? MP.cloth : MP.skin, [0, 0.03, -0.088], null, [2.2, 0.45, 0.6]) // brow
+    ];
+    const eyes = (y) => [P(sph(0.01, 8, 6), 0xb8aca0, MP.lens, [-0.033, y, -0.09], null, [1.2, 0.7, 1]), P(sph(0.01, 8, 6), 0xb8aca0, MP.lens, [0.033, y, -0.09], null, [1.2, 0.7, 1]), P(sph(0.0065, 6, 4), 0x24180e, MP.lens, [-0.033, y, -0.0975]), P(sph(0.0065, 6, 4), 0x24180e, MP.lens, [0.033, y, -0.0975]),
+      P(rb(0.03, 0.006, 0.01, 0.002), 0x3a2a1c, MP.cloth, [-0.034, y + 0.02, -0.097], [0, 0, 0.12]), P(rb(0.03, 0.006, 0.01, 0.002), 0x3a2a1c, MP.cloth, [0.034, y + 0.02, -0.097], [0, 0, -0.12])]; // eyes and brows
+    const mouth = [P(rb(0.034, 0.005, 0.008, 0.002), 0x8a5a48, MP.skin, [0, -0.052, -0.094]), P(sph(0.09, 14, 5, 0, Math.PI * 2, Math.PI / 2 + 0.35, Math.PI / 2 - 0.35), 0x9c7458, MP.skin, [0, -0.01, -0.002], null, [0.95, 1.1, 1.06])]; // lips and stubble shadow
     let head, headAlt = null;
-    if (team === 'T') {
-      const eyes = [
-        P(new THREE.SphereGeometry(0.118, 14, 2, Math.PI * 1.5 - 0.75, 1.5, Math.PI / 2 - 0.2, 0.17), SKINC, [0, 0.0, 0], null, [0.95, 1.1, 1.02]),
-        P(new THREE.SphereGeometry(0.012, 6, 4), 0x1a1410, [-0.036, 0.022, -0.108]), P(new THREE.SphereGeometry(0.012, 6, 4), 0x1a1410, [0.036, 0.022, -0.108])
-      ];
-      head = merge([...face(C.mask), ...eyes], true); // balaclava with eye opening
-      headAlt = merge([...face(SKINC), // cap + shades variant
-        P(new THREE.SphereGeometry(0.122, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), C.cap, [0, 0.018, 0], null, [0.97, 1.05, 1.04]),
-        P(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 10), C.cap, [0, 0.03, -0.11], [0.12, 0, 0], [1, 1, 0.75]),
-        P(cap(0.016, 0.08, 3, 8), 0x111111, [0, 0.022, -0.106], [0, 0, Math.PI / 2], [1, 1, 0.6]),
-        P(new THREE.SphereGeometry(0.105, 12, 4, 0, Math.PI * 2, Math.PI / 2 + 0.25, Math.PI / 2 - 0.25), 0x3a2a1c, [0, -0.005, -0.004], null, [0.97, 1.1, 1.05]) // beard
-      ], true);
+    if (T) {
+      // balaclava with an eye slot (skin band), goggles strap optional on the alt
+      head = mergeBody([...skull, P(sph(0.102, 16, 3, Math.PI * 1.5 - 0.62, 1.24, Math.PI / 2 - 0.16, 0.2), SKINC, MP.skin, [0, 0.012, 0.005], null, [0.93, 1.12, 1.06]), ...eyes(0.018)]);
+      const capFace = skull.map((p) => ({ geo: p.geo.clone(), color: SKINC, mp: MP.skin }));
+      headAlt = mergeBody([...capFace, ...eyes(0.018), mouth[0],
+        P(sph(0.108, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.cap, MP.cloth, [0, 0.03, 0.005], null, [0.96, 1.0, 1.06]), // cap crown
+        P(rb(0.13, 0.012, 0.09, 0.03), C.cap, MP.cloth, [0, 0.035, -0.12], [0.18, 0, 0]), // brim
+        P(rb(0.13, 0.03, 0.02, 0.008), 0x101010, MP.lens, [0, 0.018, -0.1]), // shades
+        P(sph(0.094, 14, 5, 0, Math.PI * 2, Math.PI / 2 + 0.2, Math.PI / 2 - 0.2), 0x3a2a1c, MP.cloth, [0, -0.012, -0.004], null, [0.97, 1.12, 1.07]), // beard
+        P(rb(0.09, 0.07, 0.015, 0.02), 0x2a2724, MP.cloth, [0, -0.07, -0.075], [0.3, 0, 0])]); // shemagh fold
     } else {
-      head = merge([...face(SKINC),
-        P(new THREE.SphereGeometry(0.138, 14, 7, 0, Math.PI * 2, 0, 1.38), C.helmet, [0, 0.02, 0.004], null, [1, 0.96, 1.08]),
-        P(new THREE.TorusGeometry(0.135, 0.009, 4, 18), C.helmet, [0, 0.045, 0.004], [Math.PI / 2, 0, 0], [1, 1.08, 1]),
-        P(cap(0.022, 0.075, 3, 8), C.visor, [0, 0.09, -0.125], [0, 0, Math.PI / 2], [1, 1, 0.7]), // goggles on the helmet
-        P(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), C.visor, [-0.112, -0.05, 0.0], [0, 0, 0.12]),
-        P(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), C.visor, [0.112, -0.05, 0.0], [0, 0, -0.12]),
-        P(new THREE.SphereGeometry(0.012, 6, 4), 0x1a1410, [-0.036, 0.018, -0.106]), P(new THREE.SphereGeometry(0.012, 6, 4), 0x1a1410, [0.036, 0.018, -0.106])
-      ], true);
+      // FAST-style helmet: shell with cut sides, side rails, NVG shroud, strap; headset cups; glasses
+      head = mergeBody([...skull, ...eyes(0.018), ...mouth,
+        P(sph(0.122, 18, 10, 0, Math.PI * 2, 0, 1.4), C.helmet, MP.hard, [0, 0.045, 0.012], null, [0.98, 0.9, 1.06]),
+        P(new THREE.TorusGeometry(0.12, 0.008, 5, 22), C.helmet, MP.hard, [0, 0.064, 0.012], [Math.PI / 2, 0, 0], [0.98, 1.06, 1]),
+        P(rb(0.016, 0.03, 0.12, 0.005), 0x222630, MP.hard, [-0.123, 0.055, 0.01]), P(rb(0.016, 0.03, 0.12, 0.005), 0x222630, MP.hard, [0.123, 0.055, 0.01]),
+        P(rb(0.05, 0.035, 0.025, 0.008), 0x1a1c20, MP.metal, [0, 0.11, -0.12], [-0.4, 0, 0]),
+        P(cap(0.032, 0.012, 3, 10), 0x22262c, MP.hard, [-0.105, -0.005, 0.01], [0, 0, Math.PI / 2]), P(cap(0.032, 0.012, 3, 10), 0x22262c, MP.hard, [0.105, -0.005, 0.01], [0, 0, Math.PI / 2]),
+        P(new THREE.TorusGeometry(0.108, 0.006, 4, 16, Math.PI), 0x22262c, MP.hard, [0, 0.0, 0.01], [0, 0, 0]), // headset band
+        P(rb(0.118, 0.026, 0.016, 0.008), 0x2a3440, MP.lens, [0, 0.02, -0.104]), P(rb(0.13, 0.006, 0.012, 0.002), 0x101214, MP.hard, [0, 0.034, -0.104]), // ballistic glasses
+        P(new THREE.TorusGeometry(0.06, 0.004, 4, 12, Math.PI), 0x15171a, MP.nylon, [0, -0.07, -0.005], [0, Math.PI / 2, Math.PI])]); // chin strap
     }
-    // arms: segments run along +z (shoulder -> elbow, elbow -> hand), length 0.3 each, posed by solveArm
-    const upArm = merge([P(cap(0.058, ARM_L1 - 0.116, 4, 10), C.shirt, null, [Math.PI / 2, 0, 0]), P(new THREE.SphereGeometry(0.05, 10, 8), C.pad, [0, 0, ARM_L1 / 2 - 0.01], null, [1.05, 1.05, 0.8]),
-      P(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 10), C.band, [0, 0, -0.06], [Math.PI / 2, 0, 0])], true); // team armband
-    const loArm = merge([
-      P(cap(0.049, ARM_L2 - 0.098 - 0.05, 4, 10), C.forearm, [0, 0, -0.025], [Math.PI / 2, 0, 0]),
-      P(new THREE.CylinderGeometry(0.053, 0.05, 0.05, 10), C.glove, [0, 0, ARM_L2 / 2 - 0.05], [Math.PI / 2, 0, 0]),
-      P(new THREE.SphereGeometry(0.046, 10, 7), C.glove, [0, -0.005, ARM_L2 / 2], null, [0.8, 0.85, 1.15])
-    ], true);
-    // legs: thigh in the hip pivot, shin + boot in the knee pivot
-    const thigh = merge([
-      P(cap(0.088, 0.46 - 0.176, 4, 12), C.pants, [0, -0.215, 0]),
-      P(cap(0.034, 0.06, 3, 8), C.pouch, [0, -0.24, -0.07], null, [1.2, 1, 0.6]),
-      P(new THREE.SphereGeometry(0.06, 10, 8), C.pad, [0, -0.445, -0.06], null, [1.1, 1.1, 0.7])
-    ], true);
-    const shin = merge([
-      P(cap(0.07, 0.4 - 0.14, 4, 12), C.pants, [0, -0.19, 0]),
-      P(new THREE.CylinderGeometry(0.074, 0.08, 0.09, 10), C.boots, [0, -0.31, 0]),
-      P(cap(0.062, 0.14, 4, 10), C.boots, [0, -0.35, -0.045], [Math.PI / 2, 0, 0], [1, 1, 0.82])
-    ], true);
-    botGeoCache[team] = { torso, head, headAlt, upArm, loArm, thigh, shin };
+    // ---- arms (segment space: local +z runs shoulder -> elbow -> hand, centred), sleeves rolled to the elbow pads
+    const L1 = ARM_L1, L2 = ARM_L2;
+    const upArm = mergeBody([
+      P(loft([[-L1 / 2 - 0.02, 0.055, 0.06], [-L1 / 4, 0.06, 0.058], [0, 0.056, 0.054], [L1 / 4, 0.05, 0.048], [L1 / 2 + 0.01, 0.045, 0.045]], 12), C.shirt, MP.camo, null, [Math.PI / 2, 0, 0]),
+      P(new THREE.CylinderGeometry(0.063, 0.063, 0.045, 12), C.band, MP.nylon, [0, 0, -0.06], [Math.PI / 2, 0, 0]),
+      P(rb(0.06, 0.05, 0.06, 0.012), C.pouch, MP.nylon, [0, -0.058, -0.04]) // shoulder pocket
+    ]);
+    const loArm = mergeBody([
+      P(sph(0.052, 10, 8), C.pad, MP.leather, [0, 0.0, -L2 / 2 + 0.005], null, [1.0, 1.05, 0.9]), // elbow pad
+      P(loft([[-L2 / 2, 0.047, 0.05], [-L2 / 4, 0.05, 0.052], [0, 0.045, 0.046], [L2 / 4, 0.038, 0.04], [L2 / 2 - 0.07, 0.034, 0.036]], 12), C.shirt, MP.camo, null, [Math.PI / 2, 0, 0]),
+      P(new THREE.CylinderGeometry(0.04, 0.036, 0.05, 12), C.glove, MP.leather, [0, 0, L2 / 2 - 0.06], [Math.PI / 2, 0, 0]), // glove cuff
+      P(rb(0.07, 0.03, 0.085, 0.012), C.glove, MP.leather, [0, -0.002, L2 / 2 + 0.005]), // palm
+      ...[-0.024, -0.008, 0.008, 0.024].map((x) => P(cap(0.0085, 0.035, 2, 6), C.glove, MP.leather, [x, -0.02, L2 / 2 + 0.048], [1.25, 0, 0])), // curled fingers
+      P(cap(0.01, 0.035, 2, 6), C.glove, MP.leather, [-0.04, 0.005, L2 / 2 + 0.015], [Math.PI / 2, 0.6, 0]), // thumb
+      P(rb(0.06, 0.012, 0.03, 0.005), 0x0c0c0c, MP.hard, [0, 0.016, L2 / 2 + 0.0]) // knuckle guard
+    ]);
+    // ---- legs: thigh in the hip pivot (down to the knee at -0.46), shin in the knee pivot, foot in the ankle pivot
+    const thigh = mergeBody([
+      P(loft([[0.04, 0.094, 0.1, 0.005], [-0.02, 0.102, 0.106, 0.0], [-0.12, 0.099, 0.1, -0.006], [-0.25, 0.088, 0.09, -0.006], [-0.37, 0.073, 0.076, -0.004], [-0.46, 0.064, 0.068, 0.0]], 16), C.pants, MP.camo),
+      P(rb(0.04, 0.13, 0.08, 0.012), C.pouch, MP.nylon, [0.0, -0.2, 0.0], null, [1, 1, 1]), // cargo pocket (side, placed per leg below)
+      P(rb(0.08, 0.04, 0.03, 0.01), C.strap, MP.nylon, [0, -0.12, -0.06], null)
+    ]);
+    // the thigh pocket sits on the outer side: shift it after merging per side is costly, so build left/right variants
+    const thighFor = (side) => mergeBody([
+      P(loft([[0.04, 0.094, 0.1, 0.005], [-0.02, 0.102, 0.106, 0.0], [-0.12, 0.099, 0.1, -0.006], [-0.25, 0.088, 0.09, -0.006], [-0.37, 0.073, 0.076, -0.004], [-0.46, 0.064, 0.068, 0.0]], 16), C.pants, MP.camo),
+      P(rb(0.04, 0.14, 0.095, 0.014), C.pants, MP.camo, [side * 0.095, -0.22, 0.0]), // cargo pocket
+      ...(side > 0 ? [P(rb(0.05, 0.17, 0.07, 0.014), C.holster, MP.hard, [0.09, -0.16, 0.01], [0, 0, 0.05]), P(rb(0.04, 0.05, 0.045, 0.01), 0x1a1a1a, MP.hard, [0.095, -0.05, 0.012]), P(rb(0.02, 0.02, 0.1, 0.004), C.strap, MP.nylon, [0.05, -0.14, -0.06], [0, 0.6, 0])] : [])
+    ]);
+    thigh.dispose();
+    const shin = mergeBody([
+      P(sph(0.056, 12, 9), C.pad, MP.hard, [0, -0.02, -0.06], null, [1.1, 1.2, 0.42]), // knee pad
+      P(rb(0.1, 0.02, 0.04, 0.008), C.strap, MP.nylon, [0, -0.07, -0.02]),
+      P(loft([[0.02, 0.066, 0.068, 0.0], [-0.08, 0.064, 0.072, 0.008], [-0.18, 0.058, 0.064, 0.006], [-0.24, 0.056, 0.06, 0.0], [-0.27, 0.06, 0.064, 0.0]], 14), C.pants, MP.camo),
+      P(loft([[-0.25, 0.054, 0.058, 0.0], [-0.33, 0.056, 0.062, 0.0], [-0.38, 0.055, 0.062, -0.004]], 14), C.boots, MP.leather), // boot shaft
+      P(new THREE.TorusGeometry(0.058, 0.012, 6, 14), C.pants, MP.camo, [0, -0.255, 0.002], [Math.PI / 2, 0, 0], [1, 1.08, 1]) // bloused trouser cuff
+    ]);
+    const foot = mergeBody([ // ankle pivot at the knee -0.38; sole bottom at -0.02 below the ankle (the hips put feet on the floor)
+      P(loft([[0.05, 0.055, 0.064, -0.008], [0.02, 0.058, 0.1, -0.04], [-0.004, 0.06, 0.135, -0.055]], 16, 2.6), C.boots, MP.leather), // upper and toe box
+      P(rb(0.12, 0.026, 0.29, 0.01), C.sole, MP.leather, [0, -0.008, -0.055]),
+      P(rb(0.05, 0.01, 0.09, 0.004), 0x0c0c0c, MP.cloth, [0, 0.045, -0.06], [-0.45, 0, 0]) // laces
+    ]);
+    botGeoCache[team] = { torso, head, headAlt, upArm, loArm, thighL: thighFor(-1), thighR: thighFor(1), shin, foot };
     return botGeoCache[team];
   }
   function makeBot(team) {
-    const B = botGeos(team), g = new THREE.Group();
-    const mk = (geo, parent) => { const m = new THREE.Mesh(geo, botMat); m.castShadow = true; parent.add(m); return m; };
+    const B = botGeos(team), g = new THREE.Group(), mat = bodyMat(team);
+    const mk = (geo, parent, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = !!shadow; parent.add(m); return m; };
     const hips = new THREE.Group(); hips.position.y = 0.86; g.add(hips);
-    mk(B.torso, hips);
-    const head = new THREE.Group(); head.position.y = 0.78; hips.add(head);
-    mk(team === 'T' && B.headAlt && Math.random() < 0.4 ? B.headAlt : B.head, head);
+    const spine = new THREE.Group(); hips.add(spine); // torso pivot (bends forward when running/crouching)
+    mk(B.torso, spine, true);
+    const head = new THREE.Group(); head.position.y = 0.78; spine.add(head);
+    mk(team === 'T' && B.headAlt && Math.random() < 0.4 ? B.headAlt : B.head, head, true);
     const arms = [];
-    for (const side of [-1, 1]) arms.push({ up: mk(B.upArm, hips), lo: mk(B.loArm, hips), sh: side < 0 ? new THREE.Vector3(-0.19, 0.53, -0.08) : new THREE.Vector3(0.215, 0.53, 0.0), side }); // bladed stance: support shoulder forward
+    for (const side of [-1, 1]) arms.push({ up: mk(B.upArm, spine, true), lo: mk(B.loArm, spine, false), sh: side < 0 ? new THREE.Vector3(-0.2, 0.5, -0.06) : new THREE.Vector3(0.2, 0.5, 0.02), side }); // bladed stance: support shoulder forward
     const legs = [];
     for (const side of [-1, 1]) {
-      const hp = new THREE.Group(); hp.position.set(side * 0.1, 0.86, 0); g.add(hp);
-      mk(B.thigh, hp);
+      const hp = new THREE.Group(); hp.position.set(side * 0.095, 0.86, 0); g.add(hp);
+      mk(side < 0 ? B.thighL : B.thighR, hp, true);
       const kn = new THREE.Group(); kn.position.y = -0.46; hp.add(kn);
-      mk(B.shin, kn);
-      legs.push({ hp, kn });
+      mk(B.shin, kn, true);
+      const an = new THREE.Group(); an.position.y = -0.38; kn.add(an);
+      mk(B.foot, an, true);
+      legs.push({ hp, kn, an });
     }
     // gun held in the hands (model swapped per weapon)
-    const gun = new THREE.Group(); gun.position.set(0.05, 0.43, -0.3); hips.add(gun);
+    const gun = new THREE.Group(); gun.position.set(0.06, 0.44, -0.3); spine.add(gun);
     const muzzle = new THREE.Object3D(); gun.add(muzzle);
-    g.userData = { hips, head, arms, legs, gun, muzzle, team, gunId: null, gunMesh: null, skins: {}, phase: Math.random() * 6.28, dead: false, deadRoll: 0, fall: 0 };
+    g.userData = { hips, spine, head, arms, legs, gun, muzzle, team, gunId: null, gunMesh: null, skins: {}, phase: Math.random() * 6.28, dead: false, deadRoll: 0, fall: 0, aimK: 0 };
     scene.add(g);
     return g;
   }
@@ -1202,7 +1439,8 @@ function init(ctx) {
     const key = id + '|' + (skinId || '');
     if (!tpCache[key]) {
       const G3 = gunGeo(id);
-      tpCache[key] = { g: gunGroup(id, skinId), mz: G3.mz, mzY: G3.mzY, grip: G3.grip, fore: G3.fore || [-0.14, -0.2, 0.1] };
+      tpCache[key] = { g: gunGroup(id, skinId), mz: G3.mz, mzY: G3.mzY, grip: G3.grip, fore: G3.fore || [-0.14, -0.2, 0.1], stock: G3.stock || 0.12 };
+      tpCache[key].g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     }
     return tpCache[key];
   }
@@ -1210,7 +1448,7 @@ function init(ctx) {
     const u = mesh.userData; if (u.gunId === id) return;
     if (u.gunMesh) u.gun.remove(u.gunMesh);
     if (!(id in u.skins)) u.skins[id] = randomSkinFor(id);
-    const t = tpGun(id, u.skins[id]); u.gunMesh = t.g.clone(); u.gun.add(u.gunMesh); u.gunId = id; u.grip = t.grip; u.fore = t.fore; u.muzzle.position.set(0, t.mzY, t.mz);
+    const t = tpGun(id, u.skins[id]); u.gunMesh = t.g.clone(); u.gun.add(u.gunMesh); u.gunId = id; u.grip = t.grip; u.fore = t.fore; u.stock = t.stock; u.muzzle.position.set(0, t.mzY, t.mz);
   }
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _e = new THREE.Vector3(), _d = new THREE.Vector3(), _bend = new THREE.Vector3();
   // place a fixed-length limb segment (local +z) between p0 and p1
@@ -1222,62 +1460,85 @@ function init(ctx) {
     if (d > L1 + L2 - 0.001) { hand = _b.copy(sh).addScaledVector(_d.normalize(), L1 + L2 - 0.001); d = L1 + L2 - 0.001; _d.subVectors(hand, sh); }
     if (d < 0.05) { hand = _b.copy(sh).add(_d.set(0, -0.05, -0.02)); d = _d.length(); }
     const along = (d * d + L1 * L1 - L2 * L2) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - along * along));
-    _bend.set(arm.side * 0.6, -1, 0.2);
+    _bend.set(arm.side * 0.75, -1, 0.25);
     const dn = _d.clone().normalize(); _bend.addScaledVector(dn, -_bend.dot(dn)).normalize();
     _e.copy(sh).addScaledVector(dn, along).addScaledVector(_bend, h);
     seg(arm.up, sh, _e); seg(arm.lo, _e, hand);
   }
-  function gunPoint(u, p, aim, out) { // gun-space point -> hips space (gun rotates about x by aim)
+  function gunPoint(u, p, aim, out) { // gun-space point -> spine space (gun pitches about x by aim)
     const c = Math.cos(aim), sn = Math.sin(aim);
     return out.set(u.gun.position.x + p[0], u.gun.position.y + p[1] * c - p[2] * sn, u.gun.position.z + p[1] * sn + p[2] * c);
   }
   function removeBot(mesh) { scene.remove(mesh); }
-  function resetBot(mesh) { const u = mesh.userData; u.gunId = null; u.dead = false; u.fall = 0; u.skins = {}; if (u.gunMesh) { u.gun.remove(u.gunMesh); u.gunMesh = null; } mesh.rotation.set(0, 0, 0); mesh.position.y = 0; mesh.visible = true; u.hips.position.y = 0.86; }
-  function killBot(mesh, rel) { const u = mesh.userData; u.dead = true; u.fall = 0; u.deadRoll = rel; }
+  function resetBot(mesh) { const u = mesh.userData; u.gunId = null; u.dead = false; u.fall = 0; u.skins = {}; if (u.gunMesh) { u.gun.remove(u.gunMesh); u.gunMesh = null; } mesh.rotation.set(0, 0, 0); mesh.position.y = 0; mesh.visible = true; u.hips.position.y = 0.86; u.spine.rotation.set(0, 0, 0); u.gun.visible = true; }
+  function killBot(mesh, rel) { const u = mesh.userData; u.dead = true; u.fall = 0; u.deadRoll = rel; u.deadFwd = Math.cos(rel) >= 0 ? 1 : -1; }
+  const _hand = new THREE.Vector3();
   function poseBot(mesh, a, dt) {
     const u = mesh.userData;
     mesh.position.set(a.pos.x, a.pos.y, a.pos.z);
-    if (u.dead) { // tip over and drop, limbs go slack
-      u.fall = Math.min(1, u.fall + dt * 2.6);
-      const f = 1 - Math.pow(1 - u.fall, 3);
-      mesh.rotation.set(-Math.PI / 2 * f * Math.cos(u.deadRoll), a.yaw, Math.PI / 2 * f * Math.sin(u.deadRoll) * 0.6);
-      mesh.position.y = a.pos.y + 0.12 * f;
-      u.hips.position.y = 0.86 - 0.2 * f;
-      u.head.rotation.x = 0.4 * f;
-      u.legs[0].kn.rotation.x = -0.5 * f; u.legs[1].kn.rotation.x = -0.2 * f;
+    if (u.dead) {
+      // two-phase death: knees buckle and the torso slumps (0-0.3 s), then the body topples flat, arms go limp, the gun drops
+      u.fall = Math.min(1.2, u.fall + dt * 1.6);
+      const k1 = Math.min(1, u.fall / 0.35), k2 = Math.max(0, Math.min(1, (u.fall - 0.25) / 0.75)), e2 = k2 * k2 * (3 - 2 * k2);
+      const dir = u.deadFwd || 1; // +1: shot from the front, falls backward
+      mesh.rotation.set(-Math.PI / 2 * e2 * dir * 0.98, a.yaw, Math.sin(u.deadRoll) * 0.25 * e2);
+      mesh.position.y = a.pos.y + 0.11 * e2;
+      u.hips.position.y = 0.86 - 0.25 * k1 * (1 - e2 * 0.7);
+      for (const l of u.legs) l.hp.position.y = u.hips.position.y;
+      u.legs[0].hp.rotation.x = 0.7 * k1 * (1 - e2 * 0.6); u.legs[1].hp.rotation.x = 0.35 * k1 * (1 - e2 * 0.6);
+      u.legs[0].kn.rotation.x = -1.2 * k1 * (1 - e2 * 0.7); u.legs[1].kn.rotation.x = -0.8 * k1 * (1 - e2 * 0.7);
+      u.spine.rotation.x = 0.35 * k1 * dir * (1 - e2) - 0.1 * e2;
+      u.head.rotation.x = (0.45 * k1 - 0.6 * e2) * dir; u.head.rotation.z = 0.3 * e2 * Math.sign(Math.sin(u.deadRoll) || 1);
+      if (u.fall > 0.3) u.gun.visible = false;
+      for (const arm of u.arms) { // limp arms: hands fall out to the sides
+        _hand.set(arm.side * (0.32 + 0.1 * e2), 0.5 - 0.42 * (1 - e2) + 0.15 * e2, 0.05 * dir + (1 - e2) * -0.05);
+        solveArm(arm, _hand);
+      }
       return;
     }
     mesh.rotation.set(0, a.yaw, 0);
-    const sp = Math.hypot(a.vel.x, a.vel.z);
-    const duck = a.ducked ? 1 : 0;
-    u.hips.position.y = 0.86 - duck * 0.36;
-    u.head.rotation.x = -a.pitch * 0.6;
+    const sp = Math.hypot(a.vel.x, a.vel.z), duck = a.ducked ? 1 : 0;
     const stride = Math.min(1, sp / 5.5), run = !a.ducked && sp > 3.6 && a.onGround ? Math.min(1, (sp - 3.6) / 1.6) : 0;
-    a.walkPhase = (a.walkPhase || 0) + dt * (3 + sp * 1.7);
-    const sw = Math.sin(a.walkPhase) * stride * (a.ducked ? 0.35 : 0.8 + 0.25 * run);
-    const sw2 = Math.cos(a.walkPhase) * stride * 0.35;
-    for (const l of u.legs) l.hp.position.y = 0.86 - duck * 0.36;
-    // hip pivots: + swings the thigh forward (-z); knees: - bends the shin back (feet behind the knee)
-    // crouch: 0.46 cos(1.1) + 0.40 cos(0.756) = 0.50 m, matching the lowered hips
+    a.walkPhase = (a.walkPhase || 0) + dt * (3.2 + sp * 1.65) * (a.ducked ? 0.7 : 1);
+    const ph = a.walkPhase, sw = Math.sin(ph) * stride * (a.ducked ? 0.3 : 0.62 + 0.28 * run);
+    // pelvis: crouch drop, bob twice per stride, sway side to side
+    const bob = Math.abs(Math.cos(ph)) * 0.03 * stride * (1 + run);
+    u.hips.position.y = 0.86 - duck * 0.34 - bob * 0.5 + 0.015 * stride;
+    u.hips.position.x = Math.sin(ph) * 0.018 * stride;
+    for (const l of u.legs) { l.hp.position.y = u.hips.position.y; }
+    u.legs[0].hp.position.x = -0.095 + u.hips.position.x; u.legs[1].hp.position.x = 0.095 + u.hips.position.x;
     for (let i = 0; i < 2; i++) {
-      const s = i ? -sw : sw;
-      u.legs[i].hp.rotation.x = duck ? 1.1 + s * 0.35 : s;
-      u.legs[i].kn.rotation.x = duck ? -1.856 : -(Math.max(0, -s) * 1.1 + 0.06 * stride);
+      const s = i ? -sw : sw, pha = ph + (i ? Math.PI : 0);
+      // swing phase: knee flexes most as the leg passes under the body; stance phase: nearly straight
+      const swingK = Math.max(0, Math.sin(pha + 0.9)) * stride * (0.85 + 0.45 * run);
+      const hipX = duck ? 1.15 + s * 0.35 - (i ? 0.25 : -0.1) : s;
+      const knX = duck ? -1.95 + (i ? 0.45 : -0.05) : -(0.08 * stride + swingK);
+      u.legs[i].hp.rotation.x = hipX; u.legs[i].kn.rotation.x = knX;
+      u.legs[i].an.rotation.x = duck ? -(hipX + knX) * 0.9 + 0.1 : -(hipX + knX) * 0.75 + Math.max(0, -s) * 0.25; // keep the foot near level, toe off at the back
     }
-    if (!a.onGround) { u.legs[0].hp.rotation.x = 0.55; u.legs[1].hp.rotation.x = -0.2; u.legs[0].kn.rotation.x = -0.9; u.legs[1].kn.rotation.x = -0.5; }
-    u.hips.rotation.y = sw2 * 0.12; // slight torso twist with the stride
-    // v2.0 running: lean into the run, bounce on each step, head stays level
-    u.hips.rotation.x += ((-0.16 * run) - u.hips.rotation.x) * Math.min(1, dt * 8);
-    u.hips.position.y += Math.abs(Math.sin(a.walkPhase)) * 0.035 * stride * (1 + run);
-    u.head.rotation.x -= u.hips.rotation.x;
-    // gun + two-bone arms reaching the grip and foregrip
+    if (!a.onGround) { u.legs[0].hp.rotation.x = 0.7; u.legs[1].hp.rotation.x = 0.1; u.legs[0].kn.rotation.x = -1.1; u.legs[1].kn.rotation.x = -0.6; u.legs[0].an.rotation.x = 0.3; u.legs[1].an.rotation.x = 0.4; }
+    // torso: counter-rotation with the stride, lean into the run, hunch when crouched
+    const aimWant = a.target || (a.trackT && a.trackT > 0) || (a.nextFire && a.shots > 0) ? 1 : 0;
+    u.aimK += (aimWant - u.aimK) * Math.min(1, dt * 6);
+    const leanX = -0.14 * run - 0.22 * duck - 0.05 * stride;
+    u.spine.rotation.x += (leanX - u.spine.rotation.x) * Math.min(1, dt * 8);
+    u.spine.rotation.y = -Math.sin(ph) * 0.09 * stride * (1 - u.aimK * 0.7) - 0.12 * u.aimK;
+    u.spine.rotation.z = Math.sin(ph) * 0.025 * stride;
+    u.head.rotation.x = -a.pitch * 0.55 - u.spine.rotation.x; u.head.rotation.y = 0.12 * u.aimK; u.head.rotation.z = -0.08 * u.aimK;
+    // gun: low ready while moving, shouldered and aimed (stock at the shoulder, sights at the eye) when a target is up
     setBotGun(mesh, a.cur === 'knife' ? 'knife' : a.cur === 'he' ? 'he' : a[a.cur] || 'glock');
-    const aim = Math.max(-0.6, Math.min(0.6, -a.pitch));
-    u.gun.position.set(0.05 + sw2 * 0.01, 0.43 + Math.abs(sw2) * 0.015, -0.3);
-    u.gun.rotation.set(aim, 0, 0);
-    solveArm(u.arms[1], gunPoint(u, u.grip, aim, _a));
-    solveArm(u.arms[0], gunPoint(u, u.fore, aim, _a));
+    const pistol = u.gunId === 'glock' || u.gunId === 'usp' || u.gunId === 'deagle', small = pistol || u.gunId === 'knife' || u.gunId === 'he';
+    const ak = u.aimK, aim = Math.max(-0.7, Math.min(0.7, -a.pitch - u.spine.rotation.x * 0.6)) * (0.4 + 0.6 * ak) + (1 - ak) * (small ? 0.35 : 0.45);
+    if (small) u.gun.position.set(0.02 + 0.02 * ak, 0.45 + 0.13 * ak, -0.36 - 0.1 * ak);
+    else u.gun.position.set(0.075 - 0.01 * ak, 0.43 + 0.14 * ak + Math.abs(Math.cos(ph)) * 0.01 * stride, -0.2 + 0.03 * ak - (u.stock || 0.12) * 0.3);
+    u.gun.rotation.set(aim, (1 - ak) * (small ? 0.1 : 0.32), (1 - ak) * (small ? 0 : -0.25));
+    if (u.gunId === 'knife' || u.gunId === 'he') { u.gun.rotation.set(0.2 + 0.4 * (1 - ak), 0.2, 0); }
+    solveArm(u.arms[1], gunPointR(u, u.grip, _a));
+    solveArm(u.arms[0], gunPointR(u, u.fore, _a));
   }
+  // gun-space point -> spine space using the gun group's full rotation
+  const _gq = new THREE.Quaternion(), _ge = new THREE.Euler();
+  function gunPointR(u, p, out) { _ge.copy(u.gun.rotation); _gq.setFromEuler(_ge); return out.set(p[0], p[1], p[2]).applyQuaternion(_gq).add(u.gun.position); }
   const _mw = new THREE.Vector3();
   function botMuzzle(mesh) { if (!mesh) return null; mesh.updateMatrixWorld(); return mesh.userData.muzzle.getWorldPosition(_mw.clone()); }
 
@@ -1308,8 +1569,9 @@ function init(ctx) {
   const worldMuzzle = new THREE.PointLight(0xffb85a, 0, 10, 1.6); scene.add(worldMuzzle);
   const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5a5648, roughness: 0.85, metalness: 0 });
   const gloveDark = new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: 0.9, metalness: 0 });
-  const sleeveT = new THREE.MeshStandardMaterial({ color: 0xb08a52, roughness: 0.9, metalness: 0 });
-  const sleeveCT = new THREE.MeshStandardMaterial({ color: 0x5a6e94, roughness: 0.9, metalness: 0 });
+  // v2.1: first-person sleeves wear the same team camo and weave as the third-person soldiers
+  const sleeveMat = (team) => { const t = makeTex(THREE, camoCanvas(team), 2, 1, aniso); return new THREE.MeshStandardMaterial({ map: t, bumpMap: weaveTex, bumpScale: 1.2, color: team === 'T' ? 0xe8dcc4 : 0xd8dde6, roughness: 0.92, metalness: 0 }); };
+  const sleeveT = sleeveMat('T'), sleeveCT = sleeveMat('CT');
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // gloved hand: padded palm, four curled fingers and a thumb (all smooth primitives, merged)
   function gloveGeo(at, left) {
@@ -1342,12 +1604,12 @@ function init(ctx) {
     const gripP = V3(G3.grip[0], G3.grip[1], G3.grip[2]);
     armR.add(new THREE.Mesh(gloveGeo(gripP, false), gloveMat));
     const wristR = gripP.clone().add(V3(0.035, -0.06, 0.07));
-    armR.add(new THREE.Mesh(merge([{ geo: between(wristR, V3(0.17, -0.44, 0.32), 0.029, 0.046, 14) }, { geo: xf(new THREE.SphereGeometry(0.03, 12, 8), [wristR.x, wristR.y, wristR.z]) }], false), sleeve));
+    armR.add(new THREE.Mesh(projUV(merge([{ geo: between(wristR, V3(0.17, -0.44, 0.32), 0.029, 0.046, 14) }, { geo: xf(new THREE.SphereGeometry(0.03, 12, 8), [wristR.x, wristR.y, wristR.z]) }], false), 3.5), sleeve));
     if (G3.fore) {
       const foreP = V3(G3.fore[0], G3.fore[1], G3.fore[2]);
       armL.add(new THREE.Mesh(gloveGeo(foreP, true), pistol ? gloveDark : gloveMat));
       const wristL = foreP.clone().add(V3(-0.045, -0.06, 0.075));
-      armL.add(new THREE.Mesh(merge([{ geo: between(wristL, V3(-0.25, -0.44, 0.28), 0.029, 0.046, 14) }, { geo: xf(new THREE.SphereGeometry(0.03, 12, 8), [wristL.x, wristL.y, wristL.z]) }], false), sleeve));
+      armL.add(new THREE.Mesh(projUV(merge([{ geo: between(wristL, V3(-0.25, -0.44, 0.28), 0.029, 0.046, 14) }, { geo: xf(new THREE.SphereGeometry(0.03, 12, 8), [wristL.x, wristL.y, wristL.z]) }], false), 3.5), sleeve));
     }
     // muzzle flash
     const flashGroup = new THREE.Group(); flashGroup.position.set(0, G3.mzY, muzzleZ); gun.add(flashGroup);
