@@ -1,4 +1,4 @@
-// HIGANBANA STRIKE v1.4 - a Counter-Strike: Source style browser FPS. Builds its own UI.
+// HIGANBANA STRIKE v2.0 - a Counter-Strike: Source style browser FPS. Builds its own UI.
 // Weapon finishes (procedural patterns) live in skins.js, loaded before art.js.
 // Art (textures, map dressing, models, effects) lives in art.js, loaded before this file.
 (function () {
@@ -13,18 +13,18 @@ if (!THREE || !hasGL || !window.HGBArt) {
   document.body.appendChild(m);
   return;
 }
-const VERSION = 'v1.4';
+const VERSION = 'v2.0';
 
 // ------------------------------------------------------------ settings (storage may be blocked in a sandboxed iframe)
 // v1.3 key (adds the map choice); v1.2 and v1.1 settings are still read (and migrated on the next save) so nothing is lost
 const SKEY = 'hgb_strike_settings_v13', SKEY_OLDS = ['hgb_strike_settings_v12', 'hgb_strike_settings_v11'];
 // v1.4 adds crosshair style (xhColor/xhSize/xhGap/xhDot), hit markers and match length (first to 5 or 8); older saves keep their values
-const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 1, map: 'higanbana', xhColor: 'green', xhSize: 8, xhGap: 4, xhDot: false, hitmarker: true, matchLen: 8 };
+const settings = { sens: 1.6, fov: 90, vol: 0.6, autobhop: true, speedo: true, diff: 2, map: 'higanbana', xhColor: 'green', xhSize: 8, xhGap: 4, xhDot: false, hitmarker: true, matchLen: 8 };
 try {
   const ls = window.localStorage, s = JSON.parse(ls.getItem(SKEY) || SKEY_OLDS.map((k) => ls.getItem(k)).find((v) => v) || '{}');
   if (s && typeof s === 'object') for (const k in settings) if (typeof s[k] === typeof settings[k]) settings[k] = s[k];
 } catch (e) { /* no storage */ }
-settings.diff = Math.max(0, Math.min(2, Math.round(+settings.diff || 0)));
+settings.diff = Math.max(0, Math.min(3, Math.round(+settings.diff || 0)));
 if (settings.matchLen !== 5 && settings.matchLen !== 8) settings.matchLen = 8;
 const XH_COLORS = { green: '#4f4', red: '#ff3b3b', cyan: '#3cf2ff', yellow: '#ffe14a', white: '#ffffff', pink: '#ff5ad1' };
 if (!XH_COLORS[settings.xhColor]) settings.xhColor = 'green';
@@ -44,6 +44,15 @@ const stats = blankStats();
 try { const s = JSON.parse(window.localStorage.getItem(STATS_KEY) || '{}'); if (s && typeof s === 'object') for (const k in stats) if (typeof s[k] === typeof stats[k]) stats[k] = s[k]; } catch (e) { /* no storage */ }
 function saveStats() { try { window.localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) { /* no storage: stats last this visit */ } }
 function saveSkins() { try { window.localStorage.setItem(SKINS_KEY, JSON.stringify(equippedSkins)); } catch (e) { /* no storage */ } }
+// v2.0 credits + inventory (fake in-game currency, earned by playing; nothing is ever bought with real money)
+const INV_KEY = 'hgb_strike_inv_v20';
+const inv = { credits: 500, items: [], opened: 0, earned: 0, last: null, nextUid: 1 };
+let storageOk = true;
+try { const s = JSON.parse(window.localStorage.getItem(INV_KEY) || 'null'); if (s && typeof s === 'object') { for (const k in inv) if (typeof s[k] === typeof inv[k]) inv[k] = s[k]; if (!Array.isArray(inv.items)) inv.items = []; inv.items = inv.items.filter((it) => it && typeof it.w === 'string' && typeof it.f === 'string' && skinFits(it.w, it.f)); } } catch (e) { storageOk = false; }
+// finishes equipped in v1.2-v1.4 (when every finish was free) are kept: they go into the inventory once
+for (const w in equippedSkins) if (!inv.items.some((it) => it.w === w && it.f === equippedSkins[w])) inv.items.push({ uid: inv.nextUid++, w, f: equippedSkins[w], legacy: true });
+function saveInv() { try { window.localStorage.setItem(INV_KEY, JSON.stringify(inv)); } catch (e) { storageOk = false; /* sandboxed: inventory lasts this visit */ } }
+saveInv();
 
 // ------------------------------------------------------------ UI
 const css = `
@@ -125,6 +134,26 @@ body.inmenu .hud,body.inmenu #scope{display:none!important}
 .sk .none{background:repeating-linear-gradient(45deg,#2a2a2c 0 6px,#232325 6px 12px)}
 .sk .r{color:var(--rc);font-size:10px;display:block;margin-top:2px}
 @media (max-width:700px){.skwrap{flex-direction:column}#skTabs{flex-direction:row;flex-wrap:wrap}}
+#shop{width:min(960px,96vw);max-height:94vh;overflow:auto}
+#shopHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;flex-wrap:wrap}
+.cr{color:#ffd24a;font-weight:bold;font-size:18px}.cr small{color:#b89a6a;font-weight:normal;font-size:12px;margin-left:8px}
+.cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.case{background:#1c1612;border:1px solid #3a2c1c;border-top:4px solid var(--cc);border-radius:4px;padding:10px}
+.case h3{margin:0 0 6px;color:#fff;font-size:15px}.case .odds{font-size:11px;line-height:1.6}
+.case .sw{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}.case .sw img{width:30px;height:18px;border-radius:2px;border-bottom:2px solid var(--rc)}
+#reelBox{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:20;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+#reelWin{position:relative;width:min(900px,94vw);height:150px;overflow:hidden;background:#120d0b;border:1px solid #7a5a2c;border-radius:4px}
+#reel{position:absolute;left:0;top:10px;display:flex;gap:6px;will-change:transform}
+#reel .ri{width:124px;height:128px;flex:none;background:linear-gradient(180deg,#221a14,#16110d);border-bottom:5px solid var(--rc);border-radius:3px;padding:6px;font-size:11px;text-align:center;box-sizing:border-box}
+#reel .ri img{width:100%;height:66px;object-fit:cover;border-radius:2px;display:block;margin-bottom:4px}
+#reel .ri b{display:block;color:#ffdca0;font-size:10px;font-weight:normal}
+#reelMark{position:absolute;left:50%;top:0;bottom:0;width:3px;background:#ffd24a;box-shadow:0 0 10px #ffb000;transform:translateX(-50%);z-index:2}
+#reelRes{margin-top:18px;min-height:90px;text-align:center}#reelRes .nm{font-size:22px}#reelRes .rr{font-size:14px;margin:4px 0 10px}
+#award{position:fixed;left:50%;top:44%;transform:translateX(-50%);background:rgba(18,14,12,.94);border:1px solid #7a5a2c;border-radius:6px;padding:14px 22px;color:#ffdca0;display:none;z-index:6;font-size:14px;min-width:320px}
+#award h3{margin:0 0 8px;color:#ffd24a}#award td{padding:2px 12px 2px 0}#award td:last-child{text-align:right;color:#fff}
+#mCredits{color:#ffd24a;margin-left:10px;font-size:14px}
+.sk .cnt{display:block;font-size:10px;opacity:.7}
+
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 document.body.insertAdjacentHTML('beforeend', `
@@ -144,7 +173,7 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="prog" class="hud"><i></i></div>
 <div id="buy" class="panel"></div>
 <div id="board" class="panel"></div>
-<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Skins</div><div class="row" id="pStats">Stats</div><div class="row" id="quit">Quit to menu</div></div>
+<div id="pause" class="panel"><h2>PAUSED</h2><div class="row" id="resume">Resume</div><div class="row" id="pSettings">Settings</div><div class="row" id="pControls">Controls</div><div class="row" id="pSkins">Inventory</div><div class="row" id="pShop">Shop · cases</div><div class="row" id="pStats">Stats</div><div class="row" id="quit">Quit to menu</div></div>
 <div id="settings" class="panel"><h2>SETTINGS</h2>
  <div class="set"><span>Mouse sensitivity</span><input type="range" id="sens" min="0.3" max="5" step="0.05"><b id="sensV"></b></div>
  <div class="set"><span>Field of view</span><input type="range" id="fov" min="75" max="100" step="1"><b id="fovV"></b></div>
@@ -157,7 +186,7 @@ document.body.insertAdjacentHTML('beforeend', `
  <div class="set"><span>Center dot</span><button class="tog" id="xhDot"></button></div>
  <div class="set"><span>Hit markers</span><button class="tog" id="hitmk"></button></div>
  <div class="set"><span>Match length</span><span style="min-width:0"><button class="tog mlen" data-l="5">First to 5</button><button class="tog mlen" data-l="8">First to 8</button></span></div>
- <div class="set"><span>Bot difficulty</span><span style="min-width:0"><button class="tog dif" data-d="0">Easy</button><button class="tog dif" data-d="1">Normal</button><button class="tog dif" data-d="2">Hard</button></span></div>
+ <div class="set"><span>Bot difficulty</span><span style="min-width:0"><button class="tog dif" data-d="0">Easy</button><button class="tog dif" data-d="1">Normal</button><button class="tog dif" data-d="2">Hard</button><button class="tog dif" data-d="3">Expert</button></span></div>
  <button class="pbtn" id="setBack">Back</button>
 </div>
 <div id="controls" class="panel"><h2>CONTROLS</h2>
@@ -181,7 +210,13 @@ document.body.insertAdjacentHTML('beforeend', `
  <button class="pbtn" id="ctlBack">Back</button>
 </div>
 <div id="stats" class="panel"><h2>CAREER STATS</h2><div id="statsBody"></div><button class="pbtn" id="stBack">Back</button> <button class="pbtn" id="stReset">Reset stats</button></div>
-<div id="skins" class="panel"><h2>SKINS · INVENTORY</h2>
+<div id="shop" class="panel"><h2>SHOP · WEAPON CASES</h2><div id="shopHead"></div><div class="cases" id="cases"></div>
+ <div style="opacity:.65;margin-top:10px;font-size:12px">Credits are a fake in-game currency earned by finishing matches. There is no real money in Higanbana Strike: nothing can be bought, sold or traded.</div>
+ <button class="pbtn" id="shBack">Back</button> <button class="pbtn" id="shInv">Inventory</button>
+</div>
+<div id="reelBox"><div id="reelWin"><div id="reelMark"></div><div id="reel"></div></div><div id="reelRes"></div></div>
+<div id="award"></div>
+<div id="skins" class="panel"><h2>INVENTORY · EQUIP SKINS</h2>
  <div class="skwrap"><div id="skTabs"></div><div class="skmain"><canvas id="skPrev" width="560" height="210"></canvas><div id="skName"></div><div id="skGrid"></div></div></div>
  <button class="pbtn" id="skBack">Back</button>
 </div>
@@ -190,11 +225,11 @@ document.body.insertAdjacentHTML('beforeend', `
  <h1>HIGANBANA <b>STRIKE</b></h1><div class="tag" id="maptag">❀ de_higanbana · 5v5 bomb defusal ❀</div>
  <div class="grp"><label>Map</label>${(window.HGBMaps ? window.HGBMaps.order : ['higanbana']).map((id) => `<button data-map="${id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join('')}</div>
  <div class="grp"><label>Team</label><button data-team="T" class="on">Terrorists</button><button data-team="CT">Counter-Terrorists</button></div>
- <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1">Normal</button><button data-diff="2">Hard</button></div>
+ <div class="grp"><label>Bots</label><button data-diff="0">Easy</button><button data-diff="1">Normal</button><button data-diff="2">Hard</button><button data-diff="3">Expert</button></div>
  <div class="difftip" id="difftip"></div>
  <div class="grp"><label>Length</label><button data-len="5">First to 5</button><button data-len="8">First to 8</button></div>
- <button id="play">PLAY</button>
- <div class="sub2"><button id="mSkins">Skins</button><button id="mSettings">Settings</button><button id="mControls">Controls</button><button id="mStats">Stats</button></div>
+ <div class="grp"><button id="play">PLAY</button><span id="mCredits"></span></div>
+ <div class="sub2"><button id="mShop">Shop</button><button id="mSkins">Inventory</button><button id="mSettings">Settings</button><button id="mControls">Controls</button><button id="mStats">Stats</button></div>
  <div id="ver">${VERSION}</div>
 </div>`);
 const $ = (id) => document.getElementById(id);
@@ -282,43 +317,90 @@ const grid = new Uint8Array(MAXW * MAXH).fill(WALL);
 const G = (x, z) => (x < 0 || z < 0 || x >= GW || z >= GH) ? WALL : grid[z * GW + x];
 const carve = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) grid[z * GW + x] = FLOOR; };
 const SITES = {}, SPAWN = {};
-let MAPDEF = null;
+let MAPDEF = null, MAP_WALL_H = WALL_H;
+// v2.0: per-cell raised floor heights (solid platforms / terraces), stairs and props, all collision boxes in `props`
+const cellH = new Float32Array(MAXW * MAXH);
+const stairCells = new Set();
+const PKINDS = (window.HGBMaps && window.HGBMaps.KINDS) || {};
+const bboxOf = (rows, chars) => { let b = null; rows.forEach((r, z) => { for (let x = 0; x < r.length; x++) if (chars.indexOf(r[x]) >= 0) { if (!b) b = { x0: x, z0: z, x1: x, z1: z }; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); } }); return b; };
 // fills the collision grid from a map definition (the art is built separately by ART.setMap)
 function loadMapGrid(M) {
-  MAPDEF = M; GW = M.gw; GH = M.gh; grid.fill(WALL);
-  for (const r of M.carve) carve(r[0], r[1], r[2], r[3]);
-  for (const [x, z] of M.walls || []) grid[z * GW + x] = WALL;
-  for (const [x, z] of M.crates || []) grid[z * GW + x] = CRATE;
-  for (const k in SITES) delete SITES[k]; Object.assign(SITES, { A: Object.assign({}, M.sites.A), B: Object.assign({}, M.sites.B) });
-  SPAWN.T = Object.assign({}, M.spawn.T); SPAWN.CT = Object.assign({}, M.spawn.CT);
+  MAPDEF = M; GW = M.gw; GH = M.gh; grid.fill(WALL); cellH.fill(0); stairCells.clear(); MAP_WALL_H = M.wallH || WALL_H;
   props.length = 0; propCells.clear();
+  let sites = M.sites, spawn = M.spawn;
+  if (M.ascii) {
+    M.ascii.forEach((row, z) => { for (let x = 0; x < GW; x++) { const ch = row[x] || '#'; if (ch === '#') continue; grid[z * GW + x] = ch === 'x' ? CRATE : FLOOR; if (ch >= '1' && ch <= '9') cellH[z * GW + x] = (+ch) * 0.4; } });
+    if (!sites) sites = { A: bboxOf(M.ascii, 'A'), B: bboxOf(M.ascii, 'B') };
+    if (!spawn) spawn = { T: bboxOf(M.ascii, 'T'), CT: bboxOf(M.ascii, 'C') };
+  } else {
+    for (const r of M.carve) carve(r[0], r[1], r[2], r[3]);
+    for (const [x, z] of M.walls || []) grid[z * GW + x] = WALL;
+    for (const [x, z] of M.crates || []) grid[z * GW + x] = CRATE;
+  }
+  for (const [x0, z0, x1, z1, lv] of M.raise || []) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (grid[z * GW + x] === FLOOR) cellH[z * GW + x] = lv * 0.4;
+  for (const k in SITES) delete SITES[k]; Object.assign(SITES, { A: Object.assign({}, sites.A), B: Object.assign({}, sites.B) });
+  SPAWN.T = Object.assign({}, spawn.T); SPAWN.CT = Object.assign({}, spawn.CT);
+  // raised cells -> solid props
+  for (let z = 0; z < GH; z++) for (let x = 0; x < GW; x++) { const h = cellH[z * GW + x]; if (h > 0 && grid[z * GW + x] === FLOOR) addProp({ x0: x * S, z0: z * S, x1: x * S + S, z1: z * S + S, h, kind: 'stone', raised: true }); }
+  // stairs -> one prop per step
+  for (const st of M.stairs || []) for (const s of stairSteps(st)) addProp(s);
+  for (const st of M.stairs || []) stairCells.add(st[1] * GW + st[0]);
+  // props with collision
+  for (const b of M.boxes || []) { const k = PKINDS[b[2]]; if (!k) continue; const r = propRect(b, k); addProp({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: k.h, kind: k.mat === 'crate' ? 'crate' : k.mat === 'metal' ? 'metal' : 'stone' }); }
 }
+// a stairs cell [cx, cz, dir, h0, h1] split into steps (rise <= 0.3 m) that climb toward dir
+function stairSteps(st) {
+  const [cx, cz, dir, h0, h1] = st, n = Math.max(1, Math.ceil((h1 - h0) / 0.3 - 1e-6)), out = [], x0 = cx * S, z0 = cz * S, d = S / n;
+  for (let i = 0; i < n; i++) {
+    const h = h0 + (h1 - h0) * (i + 1) / n; let r;
+    if (dir === 'n') r = { x0, x1: x0 + S, z1: z0 + S - i * d, z0: z0 + S - (i + 1) * d };
+    else if (dir === 's') r = { x0, x1: x0 + S, z0: z0 + i * d, z1: z0 + (i + 1) * d };
+    else if (dir === 'e') r = { z0, z1: z0 + S, x0: x0 + i * d, x1: x0 + (i + 1) * d };
+    else r = { z0, z1: z0 + S, x1: x0 + S - i * d, x0: x0 + S - (i + 1) * d };
+    // later steps extend to the top end so every step is a solid block (no gaps under the tread)
+    if (dir === 'n') r.z0 = z0; else if (dir === 's') r.z1 = z0 + S; else if (dir === 'e') r.x1 = x0 + S; else r.x0 = x0;
+    out.push(Object.assign(r, { h, kind: 'stone', step: true }));
+  }
+  return out;
+}
+function propRect(b, k) { const rot = Math.abs(Math.sin(b[3] || 0)) > 0.5, hw = (rot ? k.d : k.w) / 2, hd = (rot ? k.w : k.d) / 2, x = b[0] * S, z = b[1] * S; return { x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd }; }
 const inSite = (p) => { const cx = Math.floor(p.x / S), cz = Math.floor(p.z / S); for (const k in SITES) { const s = SITES[k]; if (cx >= s.x0 && cx <= s.x1 && cz >= s.z0 && cz <= s.z1) return k; } return null; };
 const siteCenter = (k) => new THREE.Vector3((SITES[k].x0 + SITES[k].x1 + 1) / 2 * S, 0, (SITES[k].z0 + SITES[k].z1 + 1) / 2 * S);
 const cellC = (cx, cz) => new THREE.Vector3(cx * S + S / 2, 0, cz * S + S / 2);
 const walk = (x, z) => G(x, z) === FLOOR;
 
-// low props (planters, barrels, sandbags) registered by art.js: axis-aligned boxes {x0,z0,x1,z1,h}
+// props (planters, barrels, platforms, stairs, cars...) registered here and by art.js: axis-aligned solid boxes {x0,z0,x1,z1,h}
 const props = []; const propCells = new Map();
 function addProp(p) { props.push(p); for (let cz = Math.floor(p.z0 / S); cz <= Math.floor(p.z1 / S); cz++) for (let cx = Math.floor(p.x0 / S); cx <= Math.floor(p.x1 / S); cx++) { const k = cz * GW + cx; if (!propCells.has(k)) propCells.set(k, []); propCells.get(k).push(p); } }
-function propAt(x, z) { const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (!l) return null; for (const p of l) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return p; return null; }
-function groundAt(x, z) { let h = G(Math.floor(x / S), Math.floor(z / S)) === CRATE ? CRATE_H : 0; const p = propAt(x, z); if (p && p.h > h) h = p.h; return h; }
+// the tallest prop under (x,z) (v2.0: props overlap on stairs/platforms, so take the max, not the first)
+let propHit = null;
+function propH(x, z) { propHit = null; const l = propCells.get(Math.floor(z / S) * GW + Math.floor(x / S)); if (!l) return 0; let h = 0; for (const p of l) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.h > h) { h = p.h; propHit = p; } return h; }
+function propAt(x, z) { propH(x, z); return propHit; }
+function groundAt(x, z) { let h = G(Math.floor(x / S), Math.floor(z / S)) === CRATE ? CRATE_H : 0; const p = propH(x, z); if (p > h) h = p; return h; }
 
 // line of sight / bullet march: returns distance to first solid hit; hitN/hitKind describe the surface
 const hitN = new THREE.Vector3(); let hitKind = 'none';
 function traceSolid(o, d, max) {
-  const st = 0.15; let pcx = Math.floor(o.x / S), pcz = Math.floor(o.z / S), py = o.y;
+  const st = 0.15; let pcx = Math.floor(o.x / S), pcz = Math.floor(o.z / S), py = o.y, px = o.x, pz = o.z;
   for (let t = 0.2; t < max; t += st) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
     if (y < 0) { hitN.set(0, 1, 0); hitKind = 'floor'; return t; }
     const cx = Math.floor(x / S), cz = Math.floor(z / S), c = G(cx, cz);
-    if ((c === WALL && y < WALL_H + 3) || (c === CRATE && y < CRATE_H)) {
+    if ((c === WALL && y < MAP_WALL_H + 3) || (c === CRATE && y < CRATE_H)) {
       hitKind = c === WALL ? 'wall' : 'crate';
       if (c === CRATE && py >= CRATE_H) hitN.set(0, 1, 0);
       else if (cx !== pcx) hitN.set(-Math.sign(d.x), 0, 0); else hitN.set(0, 0, -Math.sign(d.z));
       return t;
     }
-    pcx = cx; pcz = cz; py = y;
+    if (y < 9.5) {
+      const ph = propH(x, z);
+      if (ph > 0 && y < ph) {
+        const p = propHit; hitKind = p.kind === 'metal' ? 'metal' : p.kind === 'crate' ? 'crate' : 'wall';
+        if (py >= ph) hitN.set(0, 1, 0); else if (px < p.x0 || px > p.x1) hitN.set(-Math.sign(d.x), 0, 0); else hitN.set(0, 0, -Math.sign(d.z));
+        return t;
+      }
+    }
+    pcx = cx; pcz = cz; py = y; px = x; pz = z;
   }
   hitKind = 'none'; return max;
 }
@@ -399,11 +481,123 @@ const world = {
     for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) {
       const c = G(Math.floor((x + ox) / S), Math.floor((z + oz) / S));
       if (c === WALL) return true; if (c === CRATE && y < CRATE_H - STEP) return true;
-      const pr = propAt(x + ox, z + oz); if (pr && y < pr.h - STEP) return true;
+      const ph = propH(x + ox, z + oz); if (ph && y < ph - STEP) return true;
     }
     return false;
   }
 };
+// ------------------------------------------------------------ v2.0 navigation: per-map waypoint graph on a 1 m lattice
+// Built from the collision world when a map loads, so it follows every height level: raised floors, terraces, stairs,
+// catwalks, prop tops. A node is a 1 m square the player hull fits on; an edge climbs at most one step (0.45 m) or drops
+// up to 3.6 m; diagonals need both side edges. Bots path with A* and string-pull the result.
+const NS = 3, NV = S / NS; let NW = 0, NH = 0;
+let nodeH = new Float32Array(0), nodeOK = new Uint8Array(0), nodeEdge = new Uint8Array(0);
+const NDIR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function nodeXZ(i) { return [(i % NW + 0.5) * NV, (((i / NW) | 0) + 0.5) * NV]; }
+function nodeOf(x, z) { const nx = Math.floor(x / NV), nz = Math.floor(z / NV); return nx < 0 || nz < 0 || nx >= NW || nz >= NH ? -1 : nz * NW + nx; }
+function buildNav() {
+  NW = GW * NS; NH = GH * NS; const N = NW * NH;
+  nodeH = new Float32Array(N); nodeOK = new Uint8Array(N); nodeEdge = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const [x, z] = nodeXZ(i), c = G(Math.floor(x / S), Math.floor(z / S)); if (c !== FLOOR) continue;
+    const h = world.floorH(x, z); nodeH[i] = h; if (!world.blocked(x, z, h + 0.02)) nodeOK[i] = 1;
+  }
+  const ok = (ha, x, z) => { const hm = world.floorH(x, z); return hm - ha <= STEP + 0.02 && !world.blocked(x, z, Math.max(ha, hm) + 0.02); };
+  for (let i = 0; i < N; i++) {
+    if (!nodeOK[i]) continue; const nx = i % NW, nz = (i / NW) | 0, ha = nodeH[i], [x, z] = nodeXZ(i); let m = 0;
+    for (let k = 0; k < 4; k++) {
+      const jx = nx + NDIR[k][0], jz = nz + NDIR[k][1]; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue; const j = jz * NW + jx;
+      if (!nodeOK[j]) continue; const hb = nodeH[j]; if (hb - ha > STEP + 0.02 || ha - hb > 3.6) continue;
+      if (!ok(ha, x + NDIR[k][0] * NV * 0.5, z + NDIR[k][1] * NV * 0.5)) continue;
+      m |= 1 << k;
+    }
+    nodeEdge[i] = m;
+  }
+  for (let i = 0; i < N; i++) { // diagonals: both orthogonal moves possible from here and into the target
+    if (!nodeOK[i]) continue; const nx = i % NW, nz = (i / NW) | 0;
+    for (let k = 4; k < 8; k++) {
+      const dx = NDIR[k][0], dz = NDIR[k][1], kx = dx > 0 ? 0 : 1, kz = dz > 0 ? 2 : 3;
+      if (!(nodeEdge[i] & (1 << kx)) || !(nodeEdge[i] & (1 << kz))) continue;
+      const jx = nx + dx, jz = nz + dz, j = jz * NW + jx, ix = nz * NW + jx, iz = jz * NW + nx;
+      if (!nodeOK[j] || !(nodeEdge[ix] & (1 << kz)) || !(nodeEdge[iz] & (1 << kx))) continue;
+      const hb = nodeH[j], ha = nodeH[i]; if (hb - ha > STEP + 0.02 || ha - hb > 3.6) continue;
+      nodeEdge[i] |= 1 << k;
+    }
+  }
+}
+// nearest usable node to a point (prefers the same height)
+function nearNode(x, z, y) {
+  const c = nodeOf(x, z); if (c >= 0 && nodeOK[c] && nodeEdge[c] && (y == null || Math.abs(nodeH[c] - y) < 1)) return c;
+  const nx = Math.floor(x / NV), nz = Math.floor(z / NV); let best = -1, bd = 1e9;
+  for (let r = 1; r <= 5 && best < 0; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const jx = nx + dx, jz = nz + dz; if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue; const j = jz * NW + jx;
+    if (!nodeOK[j] || !nodeEdge[j]) continue; const d = dx * dx + dz * dz + (y == null ? 0 : Math.abs(nodeH[j] - y) * 4); if (d < bd) { bd = d; best = j; }
+  }
+  return best >= 0 ? best : c;
+}
+let navG = null, navF = null, navFrom = null, navStamp = null, navClosed = null, navGen = 0;
+function astar(s, t) {
+  const N = NW * NH; if (!navG || navG.length !== N) { navG = new Float32Array(N); navF = new Float32Array(N); navFrom = new Int32Array(N); navStamp = new Uint32Array(N); navClosed = new Uint32Array(N); }
+  navGen++; const heap = [];
+  const tx = t % NW, tz = (t / NW) | 0, hcost = (i) => { const dx = Math.abs(i % NW - tx), dz = Math.abs(((i / NW) | 0) - tz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  const push = (i) => { heap.push(i); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (navF[heap[p]] <= navF[i]) break; heap[k] = heap[p]; k = p; } heap[k] = i; };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && navF[heap[c + 1]] < navF[heap[c]]) c++; if (navF[heap[c]] >= navF[last]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
+  navStamp[s] = navGen; navG[s] = 0; navF[s] = hcost(s); navFrom[s] = -1; push(s);
+  let n = 0;
+  while (heap.length && n++ < 200000) {
+    const c = pop(); if (navClosed[c] === navGen) continue; navClosed[c] = navGen; if (c === t) break;
+    const m = nodeEdge[c], cx = c % NW, cz = (c / NW) | 0;
+    for (let k = 0; k < 8; k++) {
+      if (!(m & (1 << k))) continue; const j = (cz + NDIR[k][1]) * NW + cx + NDIR[k][0];
+      const g = navG[c] + (k < 4 ? 1 : 1.414) + Math.max(0, nodeH[j] - nodeH[c]) * 0.6;
+      if (navStamp[j] === navGen && g >= navG[j]) continue;
+      navStamp[j] = navGen; navG[j] = g; navF[j] = g + hcost(j); navFrom[j] = c; push(j);
+    }
+  }
+  if (navStamp[t] !== navGen) return null;
+  const out = []; for (let c = t; c >= 0; c = navFrom[c]) out.push(c); return out.reverse();
+}
+// can a bot walk straight from node a to node b (samples the lattice; climbs one step at a time, any drop allowed)
+function walkLine(a, b) {
+  const [ax, az] = nodeXZ(a), [bx, bz] = nodeXZ(b), L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.4); let h = nodeH[a];
+  const px = -(bz - az) / (L || 1) * 0.3, pz = (bx - ax) / (L || 1) * 0.3;
+  for (let i = 1; i <= n; i++) {
+    const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
+    for (const o of [0, 1, -1]) { const j = nodeOf(x + px * o, z + pz * o); if (j < 0 || !nodeOK[j]) return false; if (!o) { if (nodeH[j] - h > STEP + 0.02) return false; h = nodeH[j]; } else if (nodeH[j] - h > STEP + 0.02) return false; }
+  }
+  return true;
+}
+// world path (array of {x,y,z}) from a position to a target position; null if unreachable
+function navPath(from, to) {
+  if (!NW) return null;
+  const s = nearNode(from.x, from.z, from.y), t = nearNode(to.x, to.z, to.y); if (s < 0 || t < 0) return null;
+  const p = astar(s, t); if (!p) return null;
+  const out = []; let i = 0;
+  while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 14); while (j > i + 1 && !walkLine(p[i], p[j])) j--; const [x, z] = nodeXZ(p[j]); out.push({ x, y: nodeH[p[j]], z }); i = j; }
+  if (!out.length) { const [x, z] = nodeXZ(t); out.push({ x, y: nodeH[t], z }); }
+  return out;
+}
+const pathLen = (a) => { if (!a.path || !a.path.length) return 0; let L = d2(a.pos, a.path[0]); for (let i = 1; i < a.path.length; i++) L += d2(a.path[i - 1], a.path[i]); return L; };
+// a random reachable cover node near `a` that has no line of sight to `from`
+function findCover(a, from) {
+  const c = nearNode(a.pos.x, a.pos.z, a.pos.y); if (c < 0) return null; const cx = c % NW, cz = (c / NW) | 0, fe = eye(from); let best = null, bd = 1e9;
+  for (let k = 0; k < 40; k++) {
+    const jx = cx + Math.round((Math.random() * 2 - 1) * 8), jz = cz + Math.round((Math.random() * 2 - 1) * 8); if (jx < 0 || jz < 0 || jx >= NW || jz >= NH) continue;
+    const j = jz * NW + jx; if (!nodeOK[j] || !nodeEdge[j]) continue; const [x, z] = nodeXZ(j), y = nodeH[j];
+    if (los(new THREE.Vector3(x, y + 1.5, z), fe)) continue; const d = Math.hypot(x - a.pos.x, z - a.pos.z) + Math.abs(y - a.pos.y) * 2; if (d > 9 || d < 1.2) continue;
+    if (d < bd) { bd = d; best = new THREE.Vector3(x, y, z); }
+  }
+  return best;
+}
+// v2.0 pre-aim: from a hold spot, follow the path toward the enemy spawn and aim where it leaves sight (the doorway / corner)
+function preAimFor(a) {
+  const sp = a.team === 'CT' ? SPAWN.T : SPAWN.CT, tgt = cellC(Math.floor((sp.x0 + sp.x1) / 2), Math.floor((sp.z0 + sp.z1) / 2));
+  const p = navPath(a.pos, tgt); if (!p || !p.length) return null;
+  const e = eye(a); let last = null, travelled = 0, prev = a.pos;
+  for (const q of p) { travelled += d2(prev, q); prev = q; const v = new THREE.Vector3(q.x, q.y + 1.6, q.z); if (travelled > 3 && !los(e, v)) break; last = v; if (travelled > 45) break; }
+  if (!last) return null;
+  return { yaw: yawTo(a.pos, last), pitch: Math.atan2(last.y - e.y, d2(a.pos, last)) };
+}
 // crouch handling incl. crouch-jump lift (feet pulled up in the air, eye stays put)
 function setDuck(a, want) {
   if (want === a.ducked) return;
@@ -440,15 +634,15 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 const validMap = (id) => (MAPS && MAPS.list[id] ? id : 'higanbana');
 loadMapGrid(MAPS.get(validMap(settings.map)));
-const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, dims: () => ({ GW, GH }), S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W });
+const ART = window.HGBArt.init({ THREE, renderer, scene, camera, grid, G, dims: () => ({ GW, GH }), S, WALL, CRATE, FLOOR, CRATE_H, WALL_H, SITES, SPAWN, addProp, W, cellH, stairSteps, propRect, KINDS: PKINDS });
 // build (or rebuild) the selected map: collision grid + art; bots/actors are rebuilt by setupMatch
 function useMap(id) {
   id = validMap(id); if (id === curMap) return;
-  loadMapGrid(MAPS.get(id)); ART.setMap(MAPDEF); curMap = id;
+  loadMapGrid(MAPS.get(id)); ART.setMap(MAPDEF); buildNav(); curMap = id;
   for (const n of nades) if (n.m) ART.removeObj(n.m); nades.length = 0;
   if (bomb && bomb.mesh) bomb.mesh.visible = false;
 }
-ART.setMap(MAPDEF); curMap = MAPDEF.id;
+ART.setMap(MAPDEF); buildNav(); curMap = MAPDEF.id;
 
 // ------------------------------------------------------------ actors
 const NAMES = { T: ['Vinny', 'Crusher', 'Ringo', 'Moe', 'Shank', 'Rock'], CT: ['Hank', 'Kurt', 'Wolf', 'Zach', 'Chet', 'Brett'] };
@@ -469,7 +663,7 @@ function giveWeapon(a, id) {
 }
 
 // ------------------------------------------------------------ round logic
-let matchTarget = 8;
+let matchTarget = 8, matchStats = { kills: 0, hs: 0, plants: 0, defuses: 0, roundsWon: 0 };
 let state = 'menu', stateT = 0, roundTime = 115, bomb = null, tPlan = 'A', feedItems = [], paused = false, matchOver = false;
 const FREEZE = 5, BUYTIME = 20, BOMB_T = 35;
 function setupMatch() {
@@ -480,6 +674,9 @@ function setupMatch() {
   NAMES[myTeam].slice(0, 4).forEach((n) => actors.push(newActor(myTeam, n, false)));
   NAMES[enemy].slice(0, 5).forEach((n) => actors.push(newActor(enemy, n, false)));
   actors.forEach((a) => giveWeapon(a, a.secondary));
+  // v2.0 personas: every team gets one Rusher, one Anchor, one Lurker and Supports (the player's team has one bot fewer)
+  for (const t of ['T', 'CT']) { const r = shuffle(ROLES.slice()); actors.filter((a) => a.team === t && !a.isPlayer).forEach((a, i) => { a.persona = r[i]; a.role = r[i]; }); }
+  matchStats = { kills: 0, hs: 0, plants: 0, defuses: 0, roundsWon: 0 };
   startRound();
 }
 function swapSides() {
@@ -521,11 +718,15 @@ function startRound() {
   if (bomb && bomb.mesh) bomb.mesh.visible = false;
   bomb = { state: 'carried', carrier: null, pos: new THREE.Vector3(), timer: 0, mesh: bomb ? bomb.mesh : null, beepT: 0 };
   const ts = actors.filter((a) => a.team === 'T'); bomb.carrier = ts[Math.floor(Math.random() * ts.length)]; if (bomb.carrier === player) hint('You have the bomb: plant it at A or B (hold E)', 5);
-  const tBots = actors.filter((a) => a.team === 'T' && !a.isPlayer && a !== bomb.carrier);
-  const lurker = Math.random() < 0.6 && tBots.length ? pick(tBots) : null;
-  // CT setup is random every round: one bot per site first (in random order), the rest anywhere (sites weighted over mid)
+  // v2.0 roles: the T lurker is the Lurker persona (most rounds); CT bots hold by role: Anchors one site each, Rusher pushes mid first
+  const lurkOn = Math.random() < 0.75;
   const ctBots = shuffle(actors.filter((a) => a.team === 'CT' && !a.isPlayer)), ctSides = shuffle(['A', 'B']);
-  ctBots.forEach((a, i) => (a.hold = i < 2 ? ctSides[i] : pick(['A', 'A', 'B', 'B', 'M'])));
+  let anch = 0;
+  ctBots.forEach((a) => (a.role = a.persona || a.role));
+  ctBots.forEach((a) => { a.hold = a.role === 'Anchor' ? ctSides[anch++ % 2] : a.role === 'Rusher' ? 'M' : a.role === 'Lurker' ? pick(['A', 'B']) : pick(['A', 'B', 'M']); });
+  // make sure both sites have someone
+  for (const k of ['A', 'B']) if (!ctBots.some((a) => a.hold === k)) { const f = ctBots.find((a) => a.role === 'Support' || a.role === 'Lurker'); if (f) f.hold = k; }
+  ctInfo = { site: null, t: -99 };
   // T style: full execute on the plan site, a split (each bot picks its own site), or default (spread out, then most go to the plan)
   const tStyle = pick(['exec', 'exec', 'split', 'default']);
   tFakeT = Math.random() < 0.18 ? 60 + Math.random() * 35 : -1; // sometimes fake: the team rotates to the other site mid-round
@@ -544,15 +745,17 @@ function startRound() {
     if (!a.isPlayer) {
       ART.resetBot(a.mesh);
       botBuy(a);
-      a.lurker = a === lurker;
       if (a.team === 'T') {
-        a.hold = a.lurker ? otherSite(tPlan) : tStyle === 'split' ? pick(['A', 'B']) : tStyle === 'default' && Math.random() < 0.35 ? otherSite(tPlan) : tPlan;
+        a.role = a.persona === 'Lurker' && !lurkOn ? 'Support' : a.persona;
+        a.lurker = a.role === 'Lurker';
+        a.hold = a.lurker ? otherSite(tPlan) : tStyle === 'split' ? pick(['A', 'B']) : tStyle === 'default' && Math.random() < 0.35 && a.role !== 'Rusher' ? otherSite(tPlan) : tPlan;
         if (a === bomb.carrier) a.hold = tPlan;
-        a.route = tRoute(a.hold);
-      } else a.route = [];
+        a.route = a.role === 'Rusher' ? (Math.random() < 0.6 ? [] : tRoute(a.hold).slice(-1)) : tRoute(a.hold);
+      } else { a.route = []; a.lurker = false; }
       a.lurkCell = a.lurker ? lurkSpot(a.hold) : null;
-      a.faked = false; a.reposition = false;
-      a.path = null; a.goal = null; a.delay = Math.random() * (a.team === 'T' ? 5 : 3); a.mode = 'rush'; a.holdT = 0; a.holdYaw = null; a.peek = null; a.peekCD = 3 + Math.random() * 6; a.bhop = false;
+      a.faked = false; a.reposition = false; a.cover = null; a.coverCD = 0; a.hurtCover = false; a.nadeDone = false; a.postLurk = false; a.holdPitch = 0; a.stuckN = 0; a.stuckHop = 0;
+      const dl = a.team === 'T' ? (a.role === 'Rusher' ? Math.random() * 0.8 : a.role === 'Support' ? 1 + Math.random() * 3 : Math.random() * 5) : (a.role === 'Rusher' ? Math.random() * 0.5 : Math.random() * 3);
+      a.path = null; a.goal = null; a.delay = dl; a.mode = 'rush'; a.holdT = 0; a.holdYaw = null; a.peek = null; a.peekCD = 3 + Math.random() * 6; a.bhop = false;
     }
   }
   updateHUD(); center(half ? 'HALFTIME · sides switched' : `Round ${roundNo}`, player.team === 'T' ? `Terrorists · press B to buy · bomb plan: ${tPlan}` : 'Counter-Terrorists · press B to buy · defend A and B');
@@ -569,6 +772,7 @@ function botBuy(a) {
   }
   if (a.money >= 1000 && (a.armor < 100 || !a.helmet)) { a.money -= 1000; a.armor = 100; a.helmet = true; } else if (a.money >= 650 && a.armor < 100) { a.money -= 650; a.armor = 100; }
   if (a.team === 'CT' && a.money >= 400 && !a.kit) { a.money -= 200; a.kit = true; }
+  if (a.he < 1 && a.money >= 300 && (a.role === 'Support' || (a.role === 'Rusher' && Math.random() < 0.5))) { a.money -= 300; a.he = 1; }
   a.cur = a.primary ? 'primary' : 'secondary';
 }
 function endRound(winner, why) {
@@ -584,10 +788,10 @@ function endRound(winner, why) {
   const txt = winner === 'T' ? 'Terrorists Win' : 'Counter-Terrorists Win';
   center(txt, why === 'defuse' ? 'The bomb has been defused' : why === 'bomb' ? 'Target destroyed' : why === 'time' ? 'Target saved' : 'Enemy eliminated');
   tone(winner === player.team ? 880 : 330, 0.4, 0.2, 'triangle');
-  if (winner === player.team) stats.roundsWon++; else stats.roundsLost++;
+  if (winner === player.team) { stats.roundsWon++; matchStats.roundsWon++; } else stats.roundsLost++;
   if (score[winner] >= matchTarget) { matchOver = true; stateT = 7;
     const won = winner === player.team, ms = stats.maps[curMap] || (stats.maps[curMap] = { w: 0, l: 0 });
-    stats.matches++; if (won) { stats.wins++; ms.w++; } else { stats.losses++; ms.l++; } stats.bestKills = Math.max(stats.bestKills, player.kills); const mvp = [...actors].sort((a, b) => b.kills - a.kills)[0]; center(winner === player.team ? 'VICTORY' : 'DEFEAT', `${txt} ${score.T}-${score.CT} · MVP ${mvp.name} (${mvp.kills} kills) · you ${player.kills}/${player.deaths}`); }
+    stats.matches++; if (won) { stats.wins++; ms.w++; } else { stats.losses++; ms.l++; } stats.bestKills = Math.max(stats.bestKills, player.kills); const mvp = [...actors].sort((a, b) => b.kills - a.kills || (a.isPlayer ? -1 : 1))[0]; awardCredits(won, mvp === player); center(winner === player.team ? 'VICTORY' : 'DEFEAT', `${txt} ${score.T}-${score.CT} · MVP ${mvp.name} (${mvp.kills} kills) · you ${player.kills}/${player.deaths}`); }
   saveStats(); updateHUD();
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -624,7 +828,7 @@ function kill(v, k, wid, head) {
   if (v.mesh) ART.killBot(v.mesh, k ? yawTo(k.pos, v.pos) - v.yaw : 0);
   if (bomb.state === 'carried' && bomb.carrier === v) dropBomb(v.pos);
   if (k && k !== v) { if (k.team !== v.team) { k.kills++; k.money = Math.min(16000, k.money + (W[wid] ? W[wid].reward : 300)); } else { k.kills--; k.money = Math.max(0, k.money - 3300); } }
-  if (k && k.isPlayer && k !== v && k.team !== v.team) { stats.kills++; if (head) stats.hs++; }
+  if (k && k.isPlayer && k !== v && k.team !== v.team) { stats.kills++; matchStats.kills++; if (head) { stats.hs++; matchStats.hs++; } }
   if (v.isPlayer) stats.deaths++;
   addFeed(k || v, v, wid, head);
   // teammates of the victim become alert around the death spot
@@ -638,7 +842,7 @@ function dropBomb(p) {
 }
 function plantBomb(a) {
   bomb.state = 'planted'; bomb.carrier = null; bomb.timer = BOMB_T; bomb.site = inSite(a.pos); dropBomb(a.pos); bomb.state = 'planted';
-  a.money += 800; if (a.isPlayer) stats.plants++; center('Bomb has been planted', `Site ${bomb.site}`); tone(1200, 0.5, 0.25, 'sawtooth');
+  a.money += 800; if (a.isPlayer) { stats.plants++; matchStats.plants++; } center('Bomb has been planted', `Site ${bomb.site}`); tone(1200, 0.5, 0.25, 'sawtooth');
   for (const b of actors) if (!b.isPlayer) { b.path = null; b.goal = null; b.holdT = 0; b.peek = null; }
 }
 // a noise made at p (gunshot, running footsteps) alerts enemy bots in range
@@ -651,7 +855,8 @@ const keys = {}; let mouseDown = false, rmb = false, locked = false, fallbackLoo
 let jumpBuf = -1, spaceArmed = false, inspectT = 0;
 const panelOpen = (id) => $(id).style.display === 'block';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && (panelOpen('settings') || panelOpen('controls') || panelOpen('skins'))) { closeSub(); e.preventDefault(); return; }
+  if (e.code === 'Escape' && $('reelBox').style.display === 'flex' && !reelBusy) { closeReel(); e.preventDefault(); return; }
+  if (e.code === 'Escape' && (panelOpen('settings') || panelOpen('controls') || panelOpen('skins') || panelOpen('shop') || panelOpen('stats'))) { closeSub(); e.preventDefault(); return; }
   if (state === 'menu') return;
   if (e.code === 'Space' && !e.repeat) spaceArmed = true;
   keys[e.code] = true;
@@ -711,8 +916,8 @@ function toMenu() { state = 'menu'; $('menu').style.display = 'flex'; document.b
 
 // settings / controls screens (open from the main menu or the pause menu)
 let subFrom = null;
-const SUBS = ['settings', 'controls', 'skins', 'stats'];
-function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); if (id === 'stats') renderStats(); }
+const SUBS = ['settings', 'controls', 'skins', 'stats', 'shop'];
+function openSub(id) { subFrom = state === 'menu' ? 'menu' : 'pause'; $('pause').style.display = 'none'; SUBS.forEach((k) => ($(k).style.display = 'none')); $(id).style.display = 'block'; syncSettingsUI(); if (id === 'skins') openSkins(); if (id === 'stats') renderStats(); if (id === 'shop') renderShop(); }
 function closeSub(silent) { SUBS.forEach((k) => ($(k).style.display = 'none')); ART.previewClose(); if (!silent && subFrom === 'pause' && paused) $('pause').style.display = 'block'; subFrom = null; }
 function syncSettingsUI() {
   $('sens').value = settings.sens; $('sensV').textContent = (+settings.sens).toFixed(2);
@@ -732,9 +937,10 @@ function syncSettingsUI() {
   document.querySelectorAll('[data-len]').forEach((b) => b.classList.toggle('on', +b.dataset.len === settings.matchLen));
   const md = MAPS && MAPS.list[settings.map]; if (md) $('maptag').textContent = `❀ ${md.name} · ${md.tag} ❀`;
   $('difftip').textContent = DIFF_TIPS[settings.diff] || '';
+  $('mCredits').textContent = `◆ ${inv.credits} credits`;
 }
-const DIFF_TIPS = ['Easy: slow to react, wide aim, run and gun', 'Normal: stop to shoot, steady aim', 'Hard: quick and sharp (aim 10% looser than v1.2 Hard)'].map((t) => t + ' · bot guns deal 7% less damage than yours');
-function setDiff(d) { settings.diff = diff = Math.max(0, Math.min(2, d | 0)); saveSettings(); syncSettingsUI(); }
+const DIFF_TIPS = ['Easy: slow to react, wide aim, run and gun', 'Normal: about v1.4 Hard · stops to shoot, uses cover, peeks', 'Hard: fast reactions, counter-strafes, pre-aims doorways', 'Expert: very fast and accurate, jiggle-peeks, punishes mistakes'].map((t) => t + ' · bot guns deal 7% less damage than yours');
+function setDiff(d) { settings.diff = diff = Math.max(0, Math.min(3, d | 0)); saveSettings(); syncSettingsUI(); }
 document.querySelectorAll('.dif').forEach((b) => (b.onclick = () => setDiff(+b.dataset.d)));
 
 // ------------------------------------------------------------ skins / inventory (equip one finish per weapon; bots roll random ones)
@@ -748,26 +954,84 @@ function openSkins() {
   if (!ART.previewOpen(cv2)) cv2.dataset.flat = '1';
   renderSkins();
 }
+function ownedFor(wid) { const m = {}; for (const it of inv.items) if (it.w === wid) m[it.f] = (m[it.f] || 0) + 1; return m; }
 function renderSkins() {
-  $('skTabs').innerHTML = SKIN_WEAPONS.map((id) => `<div class="tab ${id === skinTab ? 'on' : ''}" data-w="${id}">${esc(W[id].name)}<small>${esc(skinLabel(id))}</small></div>`).join('');
+  $('skTabs').innerHTML = SKIN_WEAPONS.map((id) => { const n = inv.items.filter((it) => it.w === id).length; return `<div class="tab ${id === skinTab ? 'on' : ''}" data-w="${id}">${esc(W[id].name)} <span style="opacity:.55">(${n})</span><small>${esc(skinLabel(id))}</small></div>`; }).join('');
   $('skTabs').querySelectorAll('.tab').forEach((t) => (t.onclick = () => { skinTab = t.dataset.w; renderSkins(); }));
-  const cur = equippedSkins[skinTab] || '', list = SKINS.forWeapon(skinTab);
-  const card = (sid, name, rar) => { const R2 = rar ? SKINS.RARITY[rar] : { name: 'Stock', color: '#6a6a6a' };
-    return `<div class="sk ${sid === cur ? 'on' : ''}" data-s="${sid}" style="--rc:${R2.color}" title="${esc(name)} · ${esc(R2.name)}">${sid ? `<img src="${SKINS.swatch(sid)}" alt="">` : '<div class="none"></div>'}${esc(name)}<span class="r">${esc(R2.name)}</span></div>`; };
-  $('skGrid').innerHTML = card('', 'Default', null) + list.map((sk) => card(sk.id, sk.name, sk.rarity)).join('');
+  const cur = equippedSkins[skinTab] || '', owned = ownedFor(skinTab), list = SKINS.forWeapon(skinTab).filter((sk) => owned[sk.id]);
+  const card = (sid, name, rar, n) => { const R2 = rar ? SKINS.RARITY[rar] : { name: 'Stock', color: '#6a6a6a' };
+    return `<div class="sk ${sid === cur ? 'on' : ''}" data-s="${sid}" style="--rc:${R2.color}" title="${esc(name)} · ${esc(R2.name)}">${sid ? `<img src="${SKINS.swatch(sid)}" alt="">` : '<div class="none"></div>'}${esc(name)}<span class="r">${esc(R2.name)}</span>${n > 1 ? `<span class="cnt">x${n}</span>` : ''}</div>`; };
+  $('skGrid').innerHTML = card('', 'Default', null) + list.map((sk) => card(sk.id, sk.name, sk.rarity, owned[sk.id])).join('') + (list.length ? '' : `<div style="opacity:.7;font-size:12px;align-self:center;grid-column:span 3">No ${esc(W[skinTab].name)} skins yet. Earn credits by playing matches and open cases in the Shop.</div>`);
   $('skGrid').querySelectorAll('.sk').forEach((c) => (c.onclick = () => equipSkin(skinTab, c.dataset.s)));
   const sk = cur && SKINS.get(cur), rr = sk ? SKINS.RARITY[sk.rarity] : null;
-  $('skName').innerHTML = `${esc(W[skinTab].name)} <span style="opacity:.6">|</span> <b style="color:${rr ? rr.color : '#ccc'}">${esc(sk ? sk.name : 'Default')}</b>${rr ? ` <span style="font-size:12px;color:${rr.color}">· ${esc(rr.name)}</span>` : ''}`;
+  $('skName').innerHTML = `${esc(W[skinTab].name)} <span style="opacity:.6">|</span> <b style="color:${rr ? rr.color : '#ccc'}">${esc(sk ? sk.name : 'Default')}</b>${rr ? ` <span style="font-size:12px;color:${rr.color}">· ${esc(rr.name)}</span>` : ''} <span style="float:right;color:#ffd24a;font-size:13px">◆ ${inv.credits} credits · ${inv.items.length} items</span>`;
   const cv2 = $('skPrev');
   if (cv2.dataset.flat) { const g2 = cv2.getContext('2d'); if (g2) { g2.clearRect(0, 0, cv2.width, cv2.height); const c = sk && SKINS.canvas(cur, 256); if (c) { g2.fillStyle = g2.createPattern(c, 'repeat'); g2.fillRect(cv2.width * 0.15, cv2.height * 0.35, cv2.width * 0.7, cv2.height * 0.3); } } }
   else ART.previewSet(skinTab, cur || null);
 }
 function equipSkin(wid, sid) {
-  if (sid && skinFits(wid, sid)) equippedSkins[wid] = sid; else delete equippedSkins[wid];
-  saveSkins(); ART.setSkins(equippedSkins); renderSkins();
+  if (sid && skinFits(wid, sid) && inv.items.some((it) => it.w === wid && it.f === sid)) equippedSkins[wid] = sid; else delete equippedSkins[wid];
+  saveSkins(); ART.setSkins(equippedSkins); if (panelOpen('skins')) renderSkins();
+}
+// ---- v2.0 shop: buy a case with credits, open it on a CS-style spinning reel
+function rarColor(r) { return SKINS.RARITY[r] ? SKINS.RARITY[r].color : '#888'; }
+function itemCard(it) { return `<div class="ri" style="--rc:${rarColor(it.rarity)}"><img src="${SKINS.swatch(it.f)}" alt="">${esc(W[it.w].name)}<b>${esc(it.name)}</b></div>`; }
+function renderShop() {
+  if (!SKINS || !SKINS.CASES) { $('cases').innerHTML = '<div style="opacity:.7">The shop could not be loaded.</div>'; return; }
+  const L = inv.last;
+  $('shopHead').innerHTML = `<span class="cr">◆ ${inv.credits} credits<small>${inv.opened} cases opened · ${inv.earned} credits earned${storageOk ? '' : ' · storage is blocked here, so this lasts until you close the page'}</small></span>` +
+    (L ? `<span style="font-size:12px;opacity:.8">Last match: +${L.total} (${esc(L.won ? 'win' : 'loss')})</span>` : `<span style="font-size:12px;opacity:.8">Finish matches to earn credits: win 100 · loss 40 · +10/round won · +5/kill · +3/headshot · +15/plant · +20/defuse · +50 MVP</span>`);
+  $('cases').innerHTML = SKINS.CASES.map((c) => {
+    const items = SKINS.caseItems(c), odds = SKINS.caseOdds(c.id);
+    return `<div class="case" style="--cc:${c.color}"><h3>${esc(c.name)} <span style="float:right;color:#ffd24a">◆ ${c.price}</span></h3>
+      <div style="font-size:11px;opacity:.75">${items.length} items · ${c.weapons ? esc(c.weapons.map((w) => W[w].name).join(', ')) : 'every weapon'} + ★ rare knives</div>
+      <div class="sw">${items.map((it) => `<img src="${SKINS.swatch(it.f)}" style="--rc:${rarColor(it.rarity)}" title="${esc(W[it.w].name + ' | ' + it.name)}" alt="">`).join('')}</div>
+      <div class="odds">${odds.map((o) => `<span style="color:${rarColor(o.rarity)}">${esc(SKINS.RARITY[o.rarity].name)} ${o.pct < 1 ? o.pct.toFixed(2) : o.pct.toFixed(1)}%</span>`).join(' · ')}</div>
+      <button class="pbtn" data-case="${c.id}" ${inv.credits < c.price ? 'disabled style="opacity:.4;cursor:default"' : ''}>Open for ◆ ${c.price}</button></div>`;
+  }).join('');
+  $('cases').querySelectorAll('[data-case]').forEach((b) => (b.onclick = () => buyCase(b.dataset.case)));
+}
+let reelBusy = false;
+function buyCase(id, fast) {
+  const c = SKINS && SKINS.CASES.find((x) => x.id === id); if (!c || reelBusy || inv.credits < c.price) return null;
+  inv.credits -= c.price; inv.opened++;
+  const won = SKINS.openCase(id), item = { uid: inv.nextUid++, w: won.w, f: won.f }; inv.items.push(item); saveInv();
+  const pool = SKINS.caseItems(c), strip = [], WIN = 46;
+  for (let i = 0; i < 56; i++) strip.push(i === WIN ? won : (Math.random() < 0.35 ? pool[Math.floor(Math.random() * pool.length)] : SKINS.openCase(id)));
+  const box = $('reelBox'), reel = $('reel'); box.style.display = 'flex'; $('reelRes').innerHTML = `<div style="opacity:.7">Opening ${esc(c.name)}...</div>`;
+  reel.innerHTML = strip.map(itemCard).join(''); reel.style.transition = 'none'; reel.style.transform = 'translateX(0px)';
+  const CW = 130, winW = $('reelWin').clientWidth || 900, end = WIN * CW + CW / 2 - winW / 2 + (Math.random() - 0.5) * (CW * 0.7);
+  reelBusy = true; const dur = fast ? 0.05 : 5.6;
+  const done = () => {
+    if (!reelBusy) return; reelBusy = false; clearInterval(tick);
+    const R2 = SKINS.RARITY[won.rarity];
+    $('reelRes').innerHTML = `<div class="nm" style="color:${R2.color}">${esc(W[won.w].name)} | ${esc(won.name)}</div><div class="rr" style="color:${R2.color}">${esc(R2.name)}</div><button class="pbtn" id="rEquip">Equip</button> <button class="pbtn" id="rAgain">Open another</button> <button class="pbtn" id="rClose">Close</button>`;
+    tone(won.rarity === 'gold' || won.rarity === 'covert' ? 1320 : 880, 0.35, 0.2, 'triangle');
+    $('rEquip').onclick = () => { equipSkin(won.w, won.f); closeReel(); };
+    $('rAgain').onclick = () => { closeReel(); buyCase(id); };
+    $('rClose').onclick = closeReel;
+  };
+  // ticking sound as cards pass the marker
+  let lastIdx = -1; const tick = setInterval(() => { const tr = new DOMMatrix(getComputedStyle(reel).transform).m41; const idx = Math.floor((-tr + winW / 2) / CW); if (idx !== lastIdx) { lastIdx = idx; tone(1800, 0.015, 0.05, 'square'); } }, 30);
+  requestAnimationFrame(() => requestAnimationFrame(() => { reel.style.transition = `transform ${dur}s cubic-bezier(.08,.62,.12,1)`; reel.style.transform = `translateX(${-end}px)`; }));
+  reel.addEventListener('transitionend', done, { once: true }); setTimeout(done, dur * 1000 + 400);
+  if (panelOpen('shop')) renderShop();
+  return item;
+}
+function closeReel() { $('reelBox').style.display = 'none'; if (panelOpen('shop')) renderShop(); syncSettingsUI(); }
+// credits for a finished match (quitting early earns nothing, like career stats)
+function awardCredits(won, mvp) {
+  const m = matchStats, rows = [[won ? 'Match win' : 'Match played', won ? 100 : 40], ['Rounds won', 10 * m.roundsWon], ['Kills', 5 * m.kills], ['Headshot kills', 3 * m.hs], ['Bomb plants', 15 * m.plants], ['Bomb defuses', 20 * m.defuses]];
+  if (mvp) rows.push(['MVP', 50]);
+  const total = rows.reduce((n, r) => n + r[1], 0);
+  inv.credits += total; inv.earned += total; inv.last = { total, won }; saveInv();
+  const el = $('award'); el.innerHTML = `<h3>+${total} credits</h3><table>${rows.filter((r) => r[1]).map((r) => `<tr><td>${esc(r[0])}</td><td>+${r[1]}</td></tr>`).join('')}<tr><td><b>Balance</b></td><td><b>◆ ${inv.credits}</b></td></tr></table><div style="opacity:.7;font-size:12px;margin-top:6px">Open cases in the Shop · fake currency, no real money</div>`;
+  el.style.display = 'block'; clearTimeout(awardCredits.t); awardCredits.t = setTimeout(() => (el.style.display = 'none'), 9000);
+  return total;
 }
 $('skBack').onclick = () => closeSub();
 $('pSkins').onclick = () => openSub('skins'); $('mSkins').onclick = () => openSub('skins');
+$('pShop').onclick = () => openSub('shop'); $('mShop').onclick = () => openSub('shop'); $('shBack').onclick = () => closeSub(); $('shInv').onclick = () => openSub('skins');
 $('sens').oninput = (e) => { settings.sens = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('fov').oninput = (e) => { settings.fov = +e.target.value; syncSettingsUI(); saveSettings(); };
 $('vol').oninput = (e) => { settings.vol = +e.target.value; if (master) master.gain.value = settings.vol; syncSettingsUI(); saveSettings(); };
@@ -822,7 +1086,7 @@ function buy(k) {
 }
 function showBoard(on) {
   const b = $('board'); b.style.display = on ? 'block' : 'none'; if (!on) return;
-  const rows = (t) => actors.filter((a) => a.team === t).sort((a, b) => b.kills - a.kills).map((a) => `<tr class="${t === 'T' ? 't' : 'ct'}"><td>${esc(a.name)}${a.alive ? '' : ' ✝'}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${a.team === player.team ? '$' + a.money : ''}</td></tr>`).join('');
+  const rows = (t) => actors.filter((a) => a.team === t).sort((a, b) => b.kills - a.kills).map((a) => `<tr class="${t === 'T' ? 't' : 'ct'}"><td>${esc(a.name)}${a.alive ? '' : ' ✝'}${a.role && a.team === player.team ? ` <span style="opacity:.55;font-size:11px">${esc(a.role)}</span>` : ''}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${a.team === player.team ? '$' + a.money : ''}</td></tr>`).join('');
   b.innerHTML = `<h2>${esc(MAPDEF ? MAPDEF.name : 'de_higanbana')} · Round ${roundNo} · first to ${matchTarget}</h2><table><tr><th>Counter-Terrorists ${score.CT}</th><th>K</th><th>D</th><th>$</th></tr>${rows('CT')}<tr><th>Terrorists ${score.T}</th><th>K</th><th>D</th><th>$</th></tr>${rows('T')}</table>`;
 }
 
@@ -927,16 +1191,17 @@ function updateNades(dt) {
 let shake = 0;
 
 // ------------------------------------------------------------ bots
-// v1.2 bot skill. react: [min,max] s before the first shot after spotting a target. err0 -> errMin: aim error (rad, gaussian sigma)
+// v2.0 bot skill. react: [min,max] s before the first shot after spotting a target. err0 -> errMin: aim error (rad, gaussian sigma)
 // that tightens over `track` s of continuous tracking; lin: floor on that error in meters at the target (x2.5 on first sight,
 // so close-range sprays aren't laser beams). moveErr: error multiplier when the bot itself is moving.
 // hsAim: share of shots aimed at the head; hsCap: max share of hits allowed to be headshots. turn: aim smoothing rate,
 // maxTurn: rad/s cap (no instant flicks). unc: share of the spray climb the bot fails to pull down. fireCone: max aim offset (rad) to shoot.
-// Hard is tuned to roughly match v1.1's default bots. aimMul (v1.3): widens Hard's aim error so it lands ~10% fewer shots than v1.2 Hard.
+// v2.0: every tier is tougher than v1.4 (new Normal ~ old Hard) and Expert is new. Tactics also scale: peeking, cover, counter-strafing.
 const DIFF = [
-  { name: 'Easy',   react: [0.45, 0.7],  err0: 0.042, errMin: 0.016, lin: 0.75, track: 0.9, moveErr: 1.9,  hsAim: 0.04, hsCap: 0.12, turn: 5,  maxTurn: 3.5, unc: 0.3,  fireCone: 0.1,  hitReact: 0.35 },
-  { name: 'Normal', react: [0.25, 0.45], err0: 0.034, errMin: 0.013, lin: 0.65, track: 0.6, moveErr: 1.6,  hsAim: 0.1,  hsCap: 0.2,  turn: 7,  maxTurn: 5,   unc: 0.3,  fireCone: 0.12, hitReact: 0.25 },
-  { name: 'Hard',   react: [0.21, 0.39], err0: 0.024, errMin: 0.009, lin: 0.5,  track: 0.3, moveErr: 1.25, hsAim: 0.2,  hsCap: 0.35, turn: 13, maxTurn: 14,  unc: 0.25, fireCone: 0.25, hitReact: 0.15, aimMul: 1.115 }];
+  { name: 'Easy',   react: [0.45, 0.72], err0: 0.042, errMin: 0.016, lin: 0.75, track: 0.9,  moveErr: 1.9,  hsAim: 0.05, hsCap: 0.14, turn: 5,  maxTurn: 3.5, unc: 0.32, fireCone: 0.1,  hitReact: 0.38 },
+  { name: 'Normal', react: [0.24, 0.4],  err0: 0.03,  errMin: 0.011, lin: 0.6,  track: 0.5,  moveErr: 1.5,  hsAim: 0.14, hsCap: 0.25, turn: 9,  maxTurn: 8,   unc: 0.27, fireCone: 0.15, hitReact: 0.22 },
+  { name: 'Hard',   react: [0.17, 0.29], err0: 0.022, errMin: 0.008, lin: 0.46, track: 0.3,  moveErr: 1.25, hsAim: 0.24, hsCap: 0.38, turn: 14, maxTurn: 15,  unc: 0.2,  fireCone: 0.25, hitReact: 0.14 },
+  { name: 'Expert', react: [0.12, 0.21], err0: 0.017, errMin: 0.006, lin: 0.37, track: 0.22, moveErr: 1.1,  hsAim: 0.33, hsCap: 0.5,  turn: 20, maxTurn: 24,  unc: 0.12, fireCone: 0.3,  hitReact: 0.1 }];
 const isAuto = (id) => W[id] && W[id].slot === 1 && !W[id].semi;
 const randn = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
 // smoothed turn with a hard angular-speed cap; returns the remaining yaw error
@@ -946,60 +1211,103 @@ function turnTo(a, yaw, rate, dt) { const dy = wrapA(yaw - a.yaw); a.yaw += dy *
 function botStand(a, dt, crouch) { a.crouch = !!crouch; setDuck(a, a.crouch); moveActor(a, ZERO, 0, dt, false); }
 function teamAlive(t) { let n = 0; for (const x of actors) if (x.alive && x.team === t) n++; return n; }
 function botSpeed(a) { return (W[wpn(a)].speed || 5.5) * (a.mode === 'stealth' ? 0.52 : 0.97) * (a.crouch ? 0.34 : 1); }
-// direction a holding bot should watch: a few cells along the path toward the enemy spawn
+// direction a holding bot should watch: v2.0 pre-aims the doorway/corner enemies will come through (falls back to the path direction)
 function holdYawFor(a) {
+  const pa = preAimFor(a); if (pa) { a.holdPitch = pa.pitch; return pa.yaw + (Math.random() - 0.5) * 0.12; }
+  a.holdPitch = 0;
   const sp = a.team === 'CT' ? SPAWN.T : SPAWN.CT, cx = Math.floor(a.pos.x / S), cz = Math.floor(a.pos.z / S);
   const path = bfs(cx, cz, Math.floor((sp.x0 + sp.x1) / 2), Math.floor((sp.z0 + sp.z1) / 2));
   if (!path || !path.length) return a.yaw;
   let i = Math.min(path.length - 1, 3); const c = cellC(path[i][0], path[i][1]);
   return yawTo(a.pos, c) + (Math.random() - 0.5) * 0.5;
 }
+// ---- v2.0 roles / personalities. Each bot keeps a persona for the match; it decides its role on either side.
+// T:  Rusher = entry fragger (fast, loud, first in), Support = trades the entry and throws a grenade into the site,
+//     Lurker = slow flank of the other site, Anchor = carries/guards the bomb and holds post-plant angles.
+// CT: Anchor = holds one site and never leaves it before the plant, Rusher = pushes a forward mid position early,
+//     Lurker = holds an off-angle (often a high spot), Support = rotator who answers callouts and sounds first.
+const ROLES = ['Rusher', 'Anchor', 'Lurker', 'Support', 'Support'];
+let ctInfo = { site: null, t: -99 };
+function siteNear(p, r) { let best = null, bd = r || 26; for (const k in SITES) { const d = d2(p, siteCenter(k)); if (d < bd) { bd = d; best = k; } } return best; }
+// a CT calls out enemies (or the bomb) at a site: rotators and the forward player move, the other site's anchor stays
+function callout(site) {
+  if (!site || bomb.state === 'planted' || (ctInfo.site === site && now - ctInfo.t < 6)) return;
+  ctInfo = { site, t: now };
+  for (const b of actors) {
+    if (b.isPlayer || !b.alive || b.team !== 'CT' || b.target) continue;
+    if (b.role === 'Anchor' && b.hold !== site) continue;
+    if (b.role === 'Lurker' && Math.random() < 0.5) continue;
+    if (b.hold !== site) { b.hold = site; b.path = null; b.goal = null; b.holdT = 0; b.reposition = false; b.mode = 'rush'; b.delay = Math.random() * (diff >= 2 ? 0.4 : 1.2); }
+  }
+}
 function botThink(a, dt) {
   const D = DIFF[diff];
   // ---- perception
   a.scan = (a.scan || 0) - dt;
   if (a.scan <= 0) {
-    a.scan = 0.15; let best = null, bd = 1e9;
+    a.scan = diff >= 2 ? 0.1 : 0.15; let best = null, bd = 1e9;
     const fwd = dirOf(a.yaw, 0);
     for (const e of actors) {
       if (!e.alive || e.team === a.team) continue;
-      const dist = e.pos.distanceTo(a.pos); if (dist > (wpn(a) === 'awp' || a.target === e ? 90 : 55)) continue;
+      const dist = e.pos.distanceTo(a.pos); if (dist > (wpn(a) === 'awp' || a.target === e ? 95 : 60)) continue;
       const to = e.pos.clone().sub(a.pos).normalize();
       const facing = to.x * fwd.x + to.z * fwd.z;
-      if ((facing > 0.2 || dist < 6 || a.target === e) && los(eye(a), eye(e)) && dist < bd) { best = e; bd = dist; }
+      if ((facing > 0.15 || dist < 6 || a.target === e) && los(eye(a), eye(e)) && dist < bd) { best = e; bd = dist; }
     }
     if (best && best !== a.target) {
       // reaction delay after first spotting; re-spotting the same enemy within a second is quicker and keeps some tracking
       const quick = best === a.lastTarget && now - (a.lostT || -9) < 1;
-      a.react = (D.react[0] + Math.random() * (D.react[1] - D.react[0])) * (quick ? 0.5 : 1);
-      a.trackT = quick ? D.track * 0.4 : 0;
+      // pre-aimed: an enemy that walks into the angle the bot is already holding gets shot much sooner
+      const off = Math.abs(wrapA(yawTo(a.pos, best.pos) - a.yaw)), preaimed = a.mode === 'hold' && off < 0.2;
+      a.react = (D.react[0] + Math.random() * (D.react[1] - D.react[0])) * (quick ? 0.5 : 1) * (preaimed ? 0.6 : 1);
+      a.trackT = quick ? D.track * 0.4 : preaimed ? D.track * 0.5 : 0;
       const dist = bd, wid = wpn(a);
       // engagement plan for this target
-      a.fightCrouch = (a.mode === 'hold' && a.crouch) || (dist > 14 && isAuto(wid) && Math.random() < 0.3 + 0.15 * diff);
+      a.fightCrouch = (a.mode === 'hold' && a.crouch) || (dist > 14 && isAuto(wid) && Math.random() < 0.25 + 0.12 * diff) || (a.role === 'Anchor' && Math.random() < 0.5);
       a.tap = diff >= 2 && dist > 28 && isAuto(wid) && Math.random() < 0.6;
-      a.burst = 0; a.pauseT = 0; a.strafeT = 0; a.strafeDir = Math.random() < 0.5 ? 1 : -1;
+      a.burst = 0; a.pauseT = 0; a.strafeT = diff >= 2 && !a.fightCrouch && dist > 5 ? 0.1 + Math.random() * 0.2 : 0; a.strafeDir = Math.random() < 0.5 ? 1 : -1;
+      if (a.team === 'CT') callout(siteNear(best.pos));
     }
     if (!best && a.target) { a.lastTarget = a.target; a.lostT = now; }
     a.target = best; if (best) { a.seenT = now; a.alertPos = best.pos.clone(); a.alertT = now; }
+    // seeing the dropped / carried bomb near a site is a callout too
+    if (a.team === 'CT' && !best && bomb.state === 'dropped' && d2(a.pos, bomb.pos) < 40 && now - (a.bombLook || 0) > 1) { a.bombLook = now; if (los(eye(a), bomb.pos.clone().setY(bomb.pos.y + 0.3))) callout(siteNear(bomb.pos, 30)); }
   }
   const wid = wpn(a), w = W[wid];
   if (a.target && a.target.alive) { botFight(a, dt, D, wid, w); return; }
   a.shots = 0; a.bhop = a.bhop && a.mode === 'rush';
+  if (a.cover) { a.cover = null; a.mode = 'hold'; a.holdT = 1.2 + Math.random() * 1.5; a.holdYaw = a.alertPos ? yawTo(a.pos, a.alertPos) : a.yaw; a.holdPitch = 0; a.path = []; }
   if (a.peek) { botPeek(a, dt); return; }
   if (a.team === 'T' && bomb.state === 'dropped' && d2(a.pos, bomb.pos) < 2.6) { bomb.state = 'carried'; bomb.carrier = a; bomb.mesh.visible = false; a.path = null; }
   if (a.delay > 0) { a.delay -= dt; botStand(a, dt, false); return; }
   const cx = Math.floor(a.pos.x / S), cz = Math.floor(a.pos.z / S);
-  const lastAlive = teamAlive(a.team) === 1, alert = now - a.alertT < 6;
-  // ---- objective actions (crouched)
-  if (a.team === 'T' && bomb.carrier === a && inSite(a.pos)) { a.mode = 'hold'; a.plantT += dt; botStand(a, dt, true); if (a.plantT >= 3.2) plantBomb(a); return; }
-  if (a.team === 'CT' && bomb.state === 'planted' && d2(a.pos, bomb.pos) < 2.4) { a.mode = 'hold'; a.defuseT += dt; botStand(a, dt, true); if (a.defuseT >= (a.kit ? 5 : 10)) { bomb.state = 'defused'; endRound('CT', 'defuse'); } return; }
+  const lastAlive = teamAlive(a.team) === 1, alert = now - a.alertT < 6, enemySeen = now - (a.seenT || -99) < 2.5;
+  // ---- objective actions (crouched). The carrier waits for the site to be cleared if it just saw an enemy (and has backup)
+  if (a.team === 'T' && bomb.carrier === a && inSite(a.pos) && a.onGround) {
+    if (!(enemySeen && teamAlive('T') > 1 && roundTime > 20)) { a.mode = 'hold'; a.plantT += dt; botStand(a, dt, true); if (a.plantT >= 3.2) plantBomb(a); return; }
+  } else if (a.team === 'T') a.plantT = 0;
+  if (a.team === 'CT' && bomb.state === 'planted' && d2(a.pos, bomb.pos) < 2.4) {
+    const need = a.kit ? 5 : 10, mustGo = bomb.timer < need + 1.5 || teamAlive('T') === 0;
+    if (mustGo || !enemySeen || diff === 0) { a.mode = 'hold'; a.defuseT += dt; botStand(a, dt, true); if (a.defuseT >= need) { bomb.state = 'defused'; endRound('CT', 'defuse'); } return; }
+    a.defuseT = 0; // enemy around: clear first (the fight code takes over when it is seen)
+  } else if (a.team === 'CT') a.defuseT = 0;
+  // ---- sounds: footsteps/shots nearby pull supports and rushers in, and make CTs call the site
+  if (alert && a.alertPos && !a.target && now - (a.soundT || -9) > 4 && a.alertT > (a.soundSeen || -9)) {
+    a.soundSeen = a.alertT; a.soundT = now;
+    if (a.team === 'CT' && diff >= 1) callout(siteNear(a.alertPos, 22));
+    const d = d2(a.pos, a.alertPos);
+    if ((a.role === 'Support' || a.role === 'Rusher') && d < 28 && d > 4 && bomb.carrier !== a && bomb.state !== 'planted' && diff >= 1 && Math.random() < 0.6) {
+      const g = nearestWalk(Math.floor(a.alertPos.x / S), Math.floor(a.alertPos.z / S)); a.goal = g; a.path = navPath(a.pos, cellC(g[0], g[1]).setY(a.alertPos.y)) || []; a.mode = 'stealth'; a.holdT = 0;
+    }
+  }
   // ---- holding an angle (crouched or still), occasional peeks
   if (a.mode === 'hold' && a.holdT > 0) {
     a.holdT -= dt;
-    if (alert && a.alertPos) turnTo(a, yawTo(a.pos, a.alertPos), 4, dt);
-    else if (a.holdYaw != null) turnTo(a, a.holdYaw + Math.sin(now * 0.6 + a.name.length) * 0.35, 3, dt);
+    if (alert && a.alertPos) { turnTo(a, yawTo(a.pos, a.alertPos), 4, dt); a.pitch += (0 - a.pitch) * Math.min(1, dt * 4); }
+    else if (a.holdYaw != null) { turnTo(a, a.holdYaw + Math.sin(now * 0.6 + a.name.length) * (diff >= 2 ? 0.12 : 0.3), 3, dt); a.pitch += ((a.holdPitch || 0) - a.pitch) * Math.min(1, dt * 3); }
     a.peekCD -= dt;
-    if (diff >= 1 && a.peekCD <= 0 && (alert || diff >= 2)) { a.peekCD = 6 + Math.random() * 8; a.peek = { t: 0, dir: Math.random() < 0.5 ? 1 : -1, crouched: a.crouch }; }
+    if (diff >= 1 && a.peekCD <= 0 && (alert || diff >= 2) && a.role !== 'Anchor') { a.peekCD = (diff >= 3 ? 4 : 6) + Math.random() * 8; a.peek = { t: 0, dir: Math.random() < 0.5 ? 1 : -1, crouched: a.crouch, wide: a.role === 'Rusher' }; }
+    // supports throw their grenade at the site entrance they are about to take
     botStand(a, dt, a.holdCrouch);
     return;
   }
@@ -1008,70 +1316,94 @@ function botThink(a, dt) {
     let goal = null, holdFor = 0;
     if (a.team === 'T') {
       // the occasional mid-round fake: non-lurkers rotate to the other site
-      if (tFakeT > 0 && roundTime < tFakeT && !a.faked && !a.lurker && bomb.state === 'carried') { a.faked = true; a.hold = otherSite(a.hold); a.route = Math.random() < 0.5 ? tRoute(a.hold) : []; }
+      if (tFakeT > 0 && roundTime < tFakeT && !a.faked && a.role !== 'Lurker' && bomb.state === 'carried') { a.faked = true; a.hold = otherSite(a.hold); a.route = Math.random() < 0.5 ? tRoute(a.hold) : []; }
       if (bomb.state === 'dropped') goal = nearestWalk(Math.floor(bomb.pos.x / S), Math.floor(bomb.pos.z / S));
       else if (bomb.state === 'planted') {
-        if (inSite(a.pos) === bomb.site && a.goal) holdFor = 999; else goal = randCell(SITES[bomb.site]);
-      } else if (a.lurker && a.lurkCell && roundTime > 30 + (a.lurkExtra || (a.lurkExtra = Math.random() * 25))) {
+        if (inSite(a.pos) === bomb.site && a.goal) holdFor = 999;
+        else if (a.role === 'Lurker' && !a.postLurk && d2(a.pos, bomb.pos) < 40) { a.postLurk = true; holdFor = 999; } // lurker watches the rotation path
+        else goal = randCell(SITES[bomb.site]);
+      } else if (a.role === 'Lurker' && a.lurkCell && roundTime > 30 + (a.lurkExtra || (a.lurkExtra = Math.random() * 25))) {
         if (cx === a.lurkCell[0] && cz === a.lurkCell[1]) holdFor = 2 + Math.random() * 5; else goal = a.lurkCell;
       } else if (a.route && a.route.length && roundTime > 20) {
         const wp = a.route[0];
-        if (a.goal && a.goal === wp) { a.route.shift(); if (Math.random() < 0.4 && bomb.carrier !== a) holdFor = 1 + Math.random() * 4; else goal = a.route.length ? a.route[0] : randCell(SITES[a.hold]); }
+        if (a.goal && a.goal === wp) { a.route.shift(); if (Math.random() < (a.role === 'Rusher' ? 0.1 : 0.4) && bomb.carrier !== a) holdFor = 1 + Math.random() * 4; else goal = a.route.length ? a.route[0] : randCell(SITES[a.hold]); }
         else goal = wp;
       } else if (inSite(a.pos) === a.hold && a.goal && bomb.carrier !== a) holdFor = 3 + Math.random() * 6;
       else goal = randCell(SITES[a.hold]);
     } else {
       if (bomb.state === 'planted') goal = nearestWalk(Math.floor(bomb.pos.x / S), Math.floor(bomb.pos.z / S));
-      else if (a.goal && cx === a.goal[0] && cz === a.goal[1] && !a.reposition) { holdFor = 10 + Math.random() * 25; a.reposition = true; }
+      else if (a.goal && cx === a.goal[0] && cz === a.goal[1] && !a.reposition) { holdFor = (a.role === 'Anchor' ? 20 : a.role === 'Rusher' ? 8 : 10) + Math.random() * 20; a.reposition = true; }
       else {
-        // after holding a while: stay a bit longer, shift to another spot on the same side, or rotate
-        if (a.reposition) { a.reposition = false; const r = Math.random(); if (r < 0.25) { holdFor = 6 + Math.random() * 14; a.reposition = true; } else if (r > 0.8) a.hold = a.hold === 'M' ? pick(['A', 'B']) : Math.random() < 0.5 ? 'M' : otherSite(a.hold); }
-        if (!holdFor) goal = ctSpot(a.hold);
+        // after holding a while: stay a bit longer, shift to another spot on the same side, or rotate (anchors stay on their site)
+        if (a.reposition) {
+          a.reposition = false; const r = Math.random();
+          if (r < 0.25 || a.role === 'Anchor') { holdFor = 6 + Math.random() * 14; a.reposition = true; if (a.role === 'Anchor' && Math.random() < 0.5) { holdFor = 0; a.reposition = false; } }
+          else if (a.role === 'Rusher' && a.hold === 'M') a.hold = pick(['A', 'B']);
+          else if (r > 0.8 && a.role !== 'Anchor') a.hold = a.hold === 'M' ? pick(['A', 'B']) : Math.random() < 0.5 ? 'M' : otherSite(a.hold);
+        }
+        if (!holdFor) goal = a.role === 'Lurker' ? lurkHoldSpot(a.hold) : ctSpot(a.hold);
       }
     }
     if (holdFor) {
       a.mode = 'hold'; a.holdT = holdFor; a.path = [];
-      a.holdYaw = bomb.state === 'planted' && a.team === 'T' ? yawTo(bomb.pos, a.pos) + (Math.random() - 0.5) : holdYawFor(a);
-      a.holdCrouch = Math.random() < 0.35 + 0.1 * diff;
+      if (bomb.state === 'planted' && a.team === 'T') { a.holdYaw = yawTo(bomb.pos, a.pos) + Math.PI + (Math.random() - 0.5) * 0.6; const pa = preAimFor(a); if (pa && Math.random() < 0.6) { a.holdYaw = pa.yaw; a.holdPitch = pa.pitch; } else a.holdPitch = 0; }
+      else a.holdYaw = holdYawFor(a);
+      a.holdCrouch = Math.random() < (a.role === 'Anchor' ? 0.6 : 0.3) + 0.08 * diff;
       botStand(a, dt, a.holdCrouch); return;
     }
     if (goal) {
-      a.goal = goal; a.path = bfs(cx, cz, goal[0], goal[1]) || [];
-      // hard bots sometimes bunny hop on long rotations
-      a.bhop = diff === 2 && a.path.length >= 9 && Math.random() < 0.3;
+      a.goal = goal; a.path = navPath(a.pos, cellC(goal[0], goal[1])) || [];
+      if (!a.path.length) a.path = null, a.goal = null, a.delay = 0.5; // unreachable: pick again shortly
+      // hard bots (and rushers) sometimes bunny hop on long rotations
+      a.bhop = diff >= 2 && pathLen(a) > 25 && Math.random() < (a.role === 'Rusher' ? 0.6 : 0.25);
     }
   }
+  // ---- grenade: supports (and some rushers) throw their HE into the site before entering
+  if (a.he > 0 && a.team === 'T' && bomb.state !== 'planted' && (a.role === 'Support' || a.role === 'Rusher') && !a.nadeDone && a.hold && d2(a.pos, siteCenter(a.hold)) < 24 && d2(a.pos, siteCenter(a.hold)) > 10) {
+    const sc = siteCenter(a.hold); sc.y = 1.6; if (los(eye(a), sc) || Math.random() < 0.02) { a.nadeDone = true; a.yaw = yawTo(a.pos, sc); throwHE(a); }
+  }
   // ---- movement mode: rush (run, loud) or stealth (shift-walk, silent)
-  let stealth = lastAlive || (a.lurker && bomb.state !== 'planted' && roundTime < 108) || (alert && diff >= 1);
-  if (a.team === 'T' && bomb.state !== 'planted' && !a.lurker && d2(a.pos, siteCenter(a.hold)) < 21) stealth = true;
+  let stealth = lastAlive || (a.role === 'Lurker' && bomb.state !== 'planted' && roundTime < 108) || (alert && diff >= 1 && a.role !== 'Rusher');
+  if (a.team === 'T' && bomb.state !== 'planted' && a.role !== 'Lurker' && a.role !== 'Rusher' && d2(a.pos, siteCenter(a.hold)) < 21) stealth = true;
   if (a.team === 'CT' && bomb.state === 'planted' && d2(a.pos, bomb.pos) < 22) stealth = bomb.timer > 14;
-  if (a.team === 'CT' && bomb.state !== 'planted' && a.goal && a.path && a.path.length <= 3 && alert) stealth = true;
+  if (a.team === 'CT' && bomb.state !== 'planted' && a.goal && a.path && pathLen(a) < 9 && alert) stealth = true;
+  if (a.team === 'CT' && now - ctInfo.t < 8 && ctInfo.site === a.hold && pathLen(a) > 15) stealth = false; // rotating: run
   if (lastAlive && ((a.team === 'CT' && bomb.state === 'planted' && bomb.timer < 14) || (a.team === 'T' && bomb.state !== 'planted' && roundTime < 25))) stealth = false;
   a.mode = stealth ? 'stealth' : 'rush';
   a.crouch = false; setDuck(a, false);
-  if (a.path && a.path.length) {
-    const [nx, nz] = a.path[0], tgt = cellC(nx, nz);
-    if (bomb.state === 'planted' && a.path.length === 1 && a.team === 'CT') tgt.copy(bomb.pos);
-    if (bomb.state === 'dropped' && a.team === 'T' && a.path.length === 1) tgt.copy(bomb.pos);
-    const to = tgt.clone().sub(a.pos); to.y = 0;
-    if (to.length() < (a.bhop ? 1.2 : 0.6)) a.path.shift();
-    else {
-      to.normalize();
-      const doHop = a.bhop && a.mode === 'rush' && straightAhead(a, 3);
-      if (doHop) botBhop(a, to, dt);
-      else { turnTo(a, Math.atan2(-to.x, -to.z), 6, dt); moveActor(a, to, botSpeed(a), dt, false); }
-    }
-    // stuck detection: teleport to the next path cell
-    a.stuckT += dt; if (a.stuckT > 1) { if (a.pos.distanceTo(a.lastPos) < 0.3 && a.path.length) { a.pos.copy(cellC(...a.path[0])); a.pos.y = groundAt(a.pos.x, a.pos.z); a.vel.set(0, 0, 0); a.path.shift(); } a.lastPos.copy(a.pos); a.stuckT = 0; }
-  } else botStand(a, dt, false);
+  if (a.path && a.path.length) followPath(a, dt);
+  else botStand(a, dt, false);
 }
-// are the next n path cells in a straight line (safe to bhop)?
-function straightAhead(a, n) {
-  const p = a.path; if (p.length < n + 1) return false;
-  const cx = Math.floor(a.pos.x / S), cz = Math.floor(a.pos.z / S), dx = Math.sign(p[0][0] - cx), dz = Math.sign(p[0][1] - cz);
-  if (dx && dz) return false;
-  for (let i = 1; i <= n; i++) if (p[i][0] - p[i - 1][0] !== dx || p[i][1] - p[i - 1][1] !== dz) return false;
-  return true;
+// walk the nav path (world points with heights); stuck: hop, then teleport to the next point
+let stuckTeleports = 0;
+function followPath(a, dt) {
+  const q = a.path[0], tgt = new THREE.Vector3(q.x, q.y, q.z);
+  if (bomb.state === 'planted' && a.path.length === 1 && a.team === 'CT') tgt.copy(bomb.pos);
+  if (bomb.state === 'dropped' && a.team === 'T' && a.path.length === 1) tgt.copy(bomb.pos);
+  const to = tgt.clone().sub(a.pos); to.y = 0;
+  if (to.length() < (a.bhop ? 1.2 : 0.55)) { a.path.shift(); return moveActor(a, ZERO, 0, dt, false); }
+  to.normalize();
+  const doHop = a.bhop && a.mode === 'rush' && d2(a.pos, tgt) > 7;
+  if (doHop) botBhop(a, to, dt);
+  else { turnTo(a, Math.atan2(-to.x, -to.z), 6, dt); a.pitch += (0 - a.pitch) * Math.min(1, dt * 4); moveActor(a, to, botSpeed(a), dt, a.stuckHop > 0 && a.onGround); }
+  a.stuckHop = Math.max(0, (a.stuckHop || 0) - dt);
+  a.stuckT += dt;
+  if (a.stuckT > 0.8) {
+    const moved = a.pos.distanceTo(a.lastPos);
+    if (moved < 0.3 && a.path.length) {
+      a.stuckN = (a.stuckN || 0) + 1;
+      if (a.stuckN === 1) a.stuckHop = 0.3; // first try a hop
+      else { const p = a.path[0]; a.pos.set(p.x, p.y, p.z); a.vel.set(0, 0, 0); a.path.shift(); a.stuckN = 0; stuckTeleports++; }
+    } else a.stuckN = 0;
+    a.lastPos.copy(a.pos); a.stuckT = 0;
+  }
+}
+// a CT lurker prefers a raised or far corner of the hold area
+function lurkHoldSpot(side) {
+  const l = (MAPDEF.ctHold || []).filter((h) => h.side === side); if (!l.length) return ctSpot(side);
+  let best = null, bh = -1;
+  for (let i = 0; i < 6; i++) { const c = randCell(pick(l).r), h = cellH[c[1] * GW + c[0]] + Math.random() * 0.5; if (h > bh) { bh = h; best = c; } }
+  return best;
 }
 // bot bunny hop: jump on landing, air-strafe (wish dir almost perpendicular to velocity, steering toward the path)
 function botBhop(a, to, dt) {
@@ -1087,11 +1419,11 @@ function botBhop(a, to, dt) {
 }
 function botPeek(a, dt) {
   const p = a.peek; p.t += dt;
-  const r = dirOf(a.yaw - Math.PI / 2, 0).multiplyScalar(p.dir);
+  const r = dirOf(a.yaw - Math.PI / 2, 0).multiplyScalar(p.dir), out = p.wide ? 0.6 : 0.42;
   a.crouch = false; setDuck(a, false); a.mode = 'peek';
-  if (p.t < 0.45) moveActor(a, r, botSpeed(a), dt, false);
-  else if (p.t < 1.15) moveActor(a, ZERO, 0, dt, false);
-  else if (p.t < 1.6) moveActor(a, r.negate(), botSpeed(a), dt, false);
+  if (p.t < out) moveActor(a, r, botSpeed(a), dt, false);
+  else if (p.t < out + 0.7) moveActor(a, ZERO, 0, dt, false);
+  else if (p.t < out * 2 + 0.7) moveActor(a, r.negate(), botSpeed(a), dt, false);
   else { a.peek = null; a.mode = 'hold'; }
 }
 function botFight(a, dt, D, wid, w) {
@@ -1104,24 +1436,37 @@ function botFight(a, dt, D, wid, w) {
   a.pitch += (wantPitch - a.pitch) * Math.min(1, dt * D.turn);
   a.react -= dt; a.pauseT -= dt; a.trackT = (a.trackT || 0) + dt;
   const am = a.ammo[wid];
-  if (am && am.mag <= 0) reload(a);
+  if (am && am.mag <= 0) { reload(a); if (diff === 1 && a.reloadT > 0) { a.strafeT = 0.4; a.strafeDir = Math.random() < 0.5 ? 1 : -1; } }
+  const reloading = a.reloadT > 0;
+  // v2.0 cover: reloading or hurt bots (Normal+) back off to a spot the enemy can't see, then re-peek
+  if (!a.cover && diff >= 1 && now > (a.coverCD || 0) && dist > 4 && (reloading || (a.hp < 45 && !a.hurtCover)) && (a.role !== 'Rusher' || reloading)) {
+    a.coverCD = now + 3.5; if (a.hp < 45) a.hurtCover = true;
+    const c = findCover(a, e); if (c) { const p = navPath(a.pos, c); if (p && p.length && p.length < 6) a.cover = { path: p, t: now }; }
+  }
+  if (a.cover) {
+    if (!a.cover.path.length || now - a.cover.t > 2.5) { a.cover = null; }
+    else {
+      const q = a.cover.path[0], tv = new THREE.Vector3(q.x - a.pos.x, 0, q.z - a.pos.z);
+      if (tv.length() < 0.5) a.cover.path.shift(); else { tv.normalize(); setDuck(a, false); a.crouch = false; moveActor(a, tv, (W[wid].speed || 5.5) * 0.97, dt, false); }
+      return;
+    }
+  }
   const mySpeed = Math.hypot(a.vel.x, a.vel.z);
   // stance and movement while fighting
   let wish = ZERO, ws = 0;
-  const reloading = a.reloadT > 0;
   if (diff === 0) { wish = to.clone().setY(0).normalize(); ws = botSpeed(a) * 0.6; a.crouch = false; } // easy: run and gun
-  else if (diff >= 2 && (a.pauseT > 0 || reloading) && a.strafeT > 0) { // hard: strafe between bursts (peek-like jiggle)
+  else if (diff >= 2 && a.strafeT > 0) { // hard/expert: counter-strafe (ADAD), shooting only once stopped
     a.strafeT -= dt; wish = dirOf(a.yaw - Math.PI / 2, 0).multiplyScalar(a.strafeDir); ws = (W[wid].speed || 5.5) * 0.97; a.crouch = false;
-  } else { a.crouch = !!a.fightCrouch && !reloading; } // normal+: stop to shoot, crouch for long sprays/held angles
+  } else if (diff === 1 && reloading && a.strafeT > 0) { a.strafeT -= dt; wish = dirOf(a.yaw - Math.PI / 2, 0).multiplyScalar(a.strafeDir); ws = (W[wid].speed || 5.5) * 0.8; }
+  else { a.crouch = !!a.fightCrouch && !reloading; } // stop to shoot, crouch for long sprays/held angles
   setDuck(a, a.crouch);
   moveActor(a, wish, ws, dt, false);
   const stopped = diff === 0 || mySpeed < 2.4;
   if (a.react <= 0 && Math.abs(dy) < D.fireCone && now >= a.nextFire && !reloading && am && am.mag > 0 && a.pauseT <= 0 && stopped && W[wid].mag) {
-    am.mag--; a.nextFire = now + w.rate * (wid === 'awp' ? 1.3 : 1.15); a.shots++; a.burst++;
+    am.mag--; a.nextFire = now + w.rate * (wid === 'awp' ? 1.3 : 1.12); a.shots++; a.burst++;
     // aim error: wide on first sight, tightening over D.track seconds of tracking; worse while moving / vs moving targets
     const k = Math.min(1, a.trackT / D.track);
     let err = Math.max(D.errMin + (D.err0 - D.errMin) * (1 - k), D.lin * (1 + (1 - k) * 1.5) / Math.max(1, dist));
-    err *= D.aimMul || 1; // v1.3: Hard's aim error is widened so it lands ~10% fewer shots than v1.2 Hard
     if (mySpeed > 2.4) err *= D.moveErr;
     if (Math.hypot(e.vel.x, e.vel.z) > 2.5) err *= 1.25;
     if (!e.onGround) err *= 1.2;
@@ -1139,9 +1484,9 @@ function botFight(a, dt, D, wid, w) {
     // burst control: taps at range on hard, bursts otherwise
     const burstLen = a.tap ? (Math.random() < 0.4 ? 2 : 1) : dist > 20 ? 3 + Math.floor(Math.random() * 3) : 6 + Math.floor(Math.random() * 6);
     if (wid !== 'awp' && W[wid].slot === 1 && a.burst >= burstLen) {
-      a.burst = 0; a.pauseT = a.tap ? 0.3 + Math.random() * 0.2 : 0.25 + Math.random() * 0.2; a.shots = 0;
-      if (diff >= 2 && !a.fightCrouch) { a.strafeT = 0.32; a.strafeDir = -a.strafeDir; }
-    }
+      a.burst = 0; a.pauseT = a.tap ? 0.3 + Math.random() * 0.2 : 0.22 + Math.random() * 0.18; a.shots = 0;
+      if (diff >= 2 && !a.fightCrouch && dist > 5) { a.strafeT = 0.22 + Math.random() * 0.14; a.strafeDir = -a.strafeDir; }
+    } else if (diff >= 3 && (W[wid].semi || W[wid].slot === 2) && !a.fightCrouch && Math.random() < 0.5) { a.strafeT = 0.18 + Math.random() * 0.1; a.strafeDir = -a.strafeDir; } // expert pistol jiggle
   }
   if (a.shots > 0 && now > a.nextFire + 0.6) a.shots = 0;
 }
@@ -1176,8 +1521,7 @@ function drawRadar(viewer) {
   rctx.fillStyle = 'rgba(0,0,0,.45)'; rctx.beginPath(); rctx.arc(R, R, R - 1, 0, 7); rctx.fill();
   rctx.beginPath(); rctx.arc(R, R, R - 3, 0, 7); rctx.clip();
   rctx.translate(R, R); rctx.rotate(viewer.yaw);
-  rctx.fillStyle = 'rgba(225,195,130,.38)';
-  for (let z = 0; z < GH; z++) for (let x = 0; x < GW; x++) if (G(x, z) !== WALL) rctx.fillRect((x * S - viewer.pos.x) * sc, (z * S - viewer.pos.z) * sc, S * sc + 0.5, S * sc + 0.5);
+  for (let z = 0; z < GH; z++) for (let x = 0; x < GW; x++) if (G(x, z) !== WALL) { const hh = cellH[z * GW + x]; rctx.fillStyle = hh > 0 ? `rgba(255,232,170,${0.42 + Math.min(0.35, hh * 0.12)})` : 'rgba(225,195,130,.38)'; rctx.fillRect((x * S - viewer.pos.x) * sc, (z * S - viewer.pos.z) * sc, S * sc + 0.5, S * sc + 0.5); }
   for (const k in SITES) { const s = SITES[k]; rctx.fillStyle = 'rgba(230,30,50,.8)'; rctx.font = 'bold 14px Verdana'; rctx.fillText(k, (((s.x0 + s.x1) / 2) * S - viewer.pos.x) * sc, (((s.z0 + s.z1) / 2) * S - viewer.pos.z) * sc); }
   for (const a of actors) {
     if (!a.alive || a === viewer) continue;
@@ -1203,7 +1547,10 @@ window.__hgb = { get state() { return state; }, get player() { return player; },
   // test hook: advance the simulation by `sec` seconds at a fixed 50 ms step without rendering
   unpause() { paused = false; $('pause').style.display = 'none'; },
   sim(sec) { if (paused) { paused = false; $('pause').style.display = 'none'; } simMode = true; try { for (let i = 0; i < Math.round(sec / 0.05); i++) frame(0, 0.05); } finally { simMode = false; last = performance.now(); } }, get realT() { return realT; }, settings, pmove, world, get bomb() { return bomb; }, give(id) { giveWeapon(player, id); if (W[id].slot === 1) player.cur = 'primary'; ART.vmDraw(); }, setCur(c) { switchTo(c); },
-  get mapDef() { return MAPDEF; }, get sceneChildren() { let n = 0; scene.traverse(() => n++); return n; }, get propsCount() { return props.length; }, get curMap() { return curMap; }, get roundNo() { return roundNo; }, get score() { return score; }, G, useMap, MAPS, BOT_DMG, W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION };
+  get mapDef() { return MAPDEF; }, get sceneChildren() { let n = 0; scene.traverse(() => n++); return n; }, get propsCount() { return props.length; }, get curMap() { return curMap; }, get roundNo() { return roundNo; }, get score() { return score; }, G, useMap, MAPS, BOT_DMG, W, DIFF, weaponSpread, falloff, dmgAt, damage, setDiff, get diff() { return diff; }, equippedSkins, equipSkin, version: VERSION,
+  inv, buyCase, awardCredits, get matchStats() { return matchStats; }, get reelBusy() { return reelBusy; }, navPath, get navInfo() { let ok = 0, e = 0; for (let i = 0; i < nodeOK.length; i++) { if (nodeOK[i]) ok++; if (nodeEdge[i]) e++; } return { NW, NH, ok, e }; },
+  navCheck() { const r = {}; const sc = (k) => cellC(Math.floor((SPAWN[k].x0 + SPAWN[k].x1) / 2), Math.floor((SPAWN[k].z0 + SPAWN[k].z1) / 2)); for (const from of ['T', 'CT']) for (const to of ['A', 'B']) { const p = navPath(sc(from), siteCenter(to)); r[from + '->' + to] = p ? Math.round(p.reduce((n, q, i) => n + (i ? Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), 0)) + 'm/maxY' + Math.max(...p.map((q) => q.y)).toFixed(1) : null; } return r; },
+  get stuckTeleports() { return stuckTeleports; }, ART, props: () => props.length, _nav: { nearNode, astar, nodeXZ, get nodeEdge() { return nodeEdge; }, get nodeOK() { return nodeOK; }, get nodeH() { return nodeH; }, siteCenter, cellC, get SPAWN() { return SPAWN; } } };
 function loop(t) {
   requestAnimationFrame(loop);
   try { frame(t); } catch (e) { const m = String(e && e.stack || e); if (m !== lastErr) { lastErr = m; console.error(e); } }
@@ -1285,7 +1632,7 @@ function frame(t, simDt) {
     } else if (bomb.state === 'planted') {
       const near = d2(player.pos, bomb.pos) < 2.2;
       if (near) hint(`Hold E to defuse${player.kit ? ' (kit: 5s)' : ' (10s)'}`, 0.2);
-      if (keys.KeyE && near) { player.defuseT += dt; const need = player.kit ? 5 : 10; prog = player.defuseT / need; player.vel.set(0, player.vel.y, 0); if (player.defuseT >= need && state === 'live') { bomb.state = 'defused'; player.money += 300; stats.defuses++; endRound('CT', 'defuse'); } } else player.defuseT = 0;
+      if (keys.KeyE && near) { player.defuseT += dt; const need = player.kit ? 5 : 10; prog = player.defuseT / need; player.vel.set(0, player.vel.y, 0); if (player.defuseT >= need && state === 'live') { bomb.state = 'defused'; player.money += 300; stats.defuses++; matchStats.defuses++; endRound('CT', 'defuse'); } } else player.defuseT = 0;
     }
     $('prog').style.display = prog > 0 ? 'block' : 'none'; $('prog').firstChild.style.width = Math.min(100, prog * 100) + '%';
   } else { $('prog').style.display = 'none'; }

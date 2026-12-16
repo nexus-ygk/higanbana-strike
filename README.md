@@ -2,20 +2,68 @@
 
 **Play it online: https://nexus-ygk.github.io/higanbana-strike/**
 
-Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. 5v5 bomb defusal against bots on three maps, with Source-style bhop and air strafing, a buy menu, skins and career stats.
+Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. 5v5 bomb defusal against bots on six maps, with Source-style bhop and air strafing, a buy menu, weapon cases and skins, and career stats.
 
 ## Play / download
 - **Online:** open the link above in Chrome, Edge or Firefox (needs WebGL). Click the game to capture the mouse.
-- **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download **Source code (zip)** from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
+- **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download the **higanbana-strike-site-vX.Y.Z.zip** asset (or Source code zip) from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
 
-Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step). All art is procedural. Changes per version are in [CHANGELOG.md](CHANGELOG.md).
+Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step). All art is procedural (canvas textures and code-built models, no image files). Changes per version are in [CHANGELOG.md](CHANGELOG.md).
+
+## Controls
+| Key | Action |
+|---|---|
+| W A S D | Move |
+| Mouse | Aim · left-click fire · right-click scope (AWP) |
+| Space / mouse wheel | Jump (hold Space to auto-bhop) |
+| Shift | Walk (silent) |
+| Ctrl / C | Crouch (crouch in the air to jump higher onto boxes and cars) |
+| R | Reload |
+| 1 / 2 / 3 / 4, Q | Primary / pistol / knife / grenade, last weapon |
+| F | Inspect (scopes the AWP when the mouse can't be captured) |
+| B | Buy menu (in spawn, during buy time) |
+| E (hold) | Plant / defuse the bomb |
+| G | Drop the bomb (if you carry it), else your primary |
+| Tab | Scoreboard (shows your teammates' bot roles) |
+| Esc | Pause (Settings, Controls, Inventory, Shop, Stats) |
+| Arrow keys | Look, when the mouse can't be captured (or hold right-click and drag) |
+
+## Maps (pick one in the main menu)
+Every map has A and B bomb sites, T and CT spawns with buy zones, props with collision (crates, barrels, cars, containers, pillars...) and several height levels the bots can use too.
+
+| Map | Theme | Height and cover |
+|---|---|---|
+| de_higanbana | the original lily courtyards | A balcony (2 m) with stairs, raised B ledge, cars in mid and T spawn |
+| de_dustline | desert: long doors, catwalk, tunnels | A sniper ledge, B ledge, a car on long A, a container outside long |
+| de_mirador | market town: palace, window, apartments | raised A corner, B ledge, a car in mid |
+| de_kurogane (new) | docks warehouse (A) and container yard (B) | 2.4 m catwalks along the warehouse walls, container stacks, a loading dock, trucks, forklift, shelves, pillars |
+| de_akamachi (new) | red spider lily town | shrine courtyard on stone terraces (A), hump bridge in mid, market balcony (B), torii gates, stone lanterns, sakura trees, lily planters |
+| de_ofisu (new) | open-roof office block | atrium mezzanine at 2.8 m (B), raised conference stage (A), desks, cubicles, pillars, vending machines, a parking level at T spawn |
+
+## Bots
+- **Difficulty:** Easy, Normal, Hard (default) and Expert. v2.0 Normal is about as strong as v1.4 Hard; every tier is harder than before. Difficulty sets reaction time, aim spread and how fast aim settles, headshot rate, turn speed and which tactics a bot uses. Bot guns still deal 7% less damage than yours.
+- **Roles / personalities** (one each per team, rest Support): **Rusher** (enters the site first, runs and bunny hops, rarely stops), **Anchor** (holds one site and won't leave it before the plant; on T it guards the bomb), **Lurker** (slow flank of the other site on T; an off-angle, often a high spot, on CT), **Support** (trades the entry and throws an HE into the site on T; the first to rotate on CT).
+- **Tactics:** pre-aim the doorway or corner enemies will come through (and react faster when you walk into it), peek and jiggle-peek, counter-strafe between bursts on Hard+, crouch-spray at range, back off to cover to reload or when hurt (Normal+), turn and move toward footsteps and gunfire, call out a site when they see you or the bomb (rotators run to it, the other site's anchor stays), hold post-plant angles, delay the plant while the site is still contested, and clear the site before defusing unless time is short.
+- **Navigation:** each map builds a 1 m waypoint graph from its collision when it loads, so bots path over every height level (stairs, terraces, catwalks, platforms) with A* and smooth the result.
+
+## Cases, skins and credits (fake currency)
+- **Credits** are earned at the end of every finished match: win 100 / loss 40, +10 per round won, +5 per kill, +3 per headshot kill, +15 per bomb plant, +20 per defuse, +50 if you are MVP. You start with 500. Quitting a match early earns nothing.
+- **Shop:** three cases (Higanbana Case 250, Kurogane Rifle Case 350, Sidearm Case 150). Opening one plays a CS-style spinning reel and drops one item. Drop odds (shown in the shop): Consumer 42%, Industrial 26%, Mil-Spec 18%, Restricted 8.6%, Classified 3.6%, Covert 1.4%, ★ Rare Special knife 0.4%.
+- **43 items:** 38 weapon skins across all 10 guns plus 5 knife finishes, all procedural patterns (camos, fades, hex grid, koi scales, torii lacquer, ruby marble, crimson threads, blood moon, higanbana bloom...).
+- **Inventory:** equip one owned skin per weapon. It shows on your first-person weapon and in the 3D preview. Bots roll random finishes.
+- Credits, inventory, stats and settings are saved in your browser (localStorage). If storage is blocked (for example in a sandboxed frame) they last until you close the page.
+- **There is no real money anywhere in Higanbana Strike.** Credits can't be bought, and items can't be sold, traded or cashed out. Skins from v1.2-v1.4 that you had equipped are kept in your inventory.
 
 ## Features
-- Three maps (de_higanbana, de_dustline, de_mirador), T or CT side, Easy / Normal / Hard bots
+- Six maps, T or CT side, four bot difficulties with roles
 - Bomb plant and defuse, buy menu (pistols, SMG, shotgun, rifles, AWP, armor, HE, kit), money and loss bonus, halftime side swap
 - Source movement: 100 Hz tick, bhop, air strafing, crouch jumps, speedometer
-- 12 gun finishes and 3 knife finishes with a 3D preview
-- Custom crosshair, hit markers, match length (first to 5 or 8) and career stats (v1.4)
+- Brighter v2.0 lighting (stronger sky fill, warmer sun, light haze, ACES tone mapping, sRGB, soft shadows) and procedural textures for concrete, brick, plaster, wood, metal, sand, asphalt and carpet
+- Low-poly soldiers with helmets/vests, team-colour armbands and a run animation; detailed first-person guns
+- Custom crosshair, hit markers, match length (first to 5 or 8) and career stats
+
+## v2.0
+See [CHANGELOG.md](CHANGELOG.md) for the full list: six maps with height levels, smarter bots with roles and an Expert difficulty, credits + weapon cases + 43 skins, brighter lighting and new textures, better models.
 
 ## v1.4
 - **Career stats**: a new **Stats** screen (main menu and pause menu) tracks matches, wins/losses, rounds, kills, deaths, K/D, headshot %, bombs planted/defused, most kills in a match and wins per map. Saved in your browser; a Reset button clears it.

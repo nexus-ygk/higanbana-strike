@@ -1,4 +1,4 @@
-// HIGANBANA STRIKE v1.4 - weapon finishes: original procedural skin patterns painted on 2D canvases.
+// HIGANBANA STRIKE v2.0 - weapon finishes: original procedural skin patterns painted on 2D canvases.
 // Exposes window.HGBSkins = { RARITY, LIST, KNIFE, get(id), forWeapon(wid), canvas(id, size), swatch(id) }.
 // Every pattern is drawn here with canvas calls (no image files). Names are original.
 (function () {
@@ -28,10 +28,23 @@ const LIST = [
   { id: 'midnight_gal', name: 'Midnight Galaxy',      rarity: 'classified', rough: 0.35, metal: 0.2, glow: 0.25 },
   { id: 'gold_leaf',    name: 'Gold Leaf',            rarity: 'covert',     rough: 0.3,  metal: 0.7 },
   { id: 'higanbana',    name: 'Higanbana Bloom',      rarity: 'covert',     rough: 0.45, metal: 0.15 },
+  // v2.0 finishes (case drops)
+  { id: 'jungle_camo',  name: 'Jungle Camo',          rarity: 'consumer',   rough: 0.85, metal: 0.05 },
+  { id: 'urban_grey',   name: 'Urban Grey',           rarity: 'consumer',   rough: 0.8,  metal: 0.1 },
+  { id: 'safety_net',   name: 'Safety Net',           rarity: 'consumer',   rough: 0.7,  metal: 0.1 },
+  { id: 'hex_grid',     name: 'Hex Grid',             rarity: 'industrial', rough: 0.55, metal: 0.25 },
+  { id: 'cobalt_fade',  name: 'Cobalt Fade',          rarity: 'milspec',    rough: 0.35, metal: 0.45 },
+  { id: 'koi_scale',    name: 'Koi Scales',           rarity: 'restricted', rough: 0.45, metal: 0.2 },
+  { id: 'torii_red',    name: 'Torii Lacquer',        rarity: 'restricted', rough: 0.3,  metal: 0.1 },
+  { id: 'ruby_marble',  name: 'Ruby Marble',          rarity: 'classified', rough: 0.3,  metal: 0.3 },
+  { id: 'crimson_web',  name: 'Crimson Threads',      rarity: 'classified', rough: 0.45, metal: 0.15 },
+  { id: 'blood_moon',   name: 'Blood Moon',           rarity: 'covert',     rough: 0.35, metal: 0.25, glow: 0.2 },
   // knife-only finishes
   { id: 'k_damascus',   name: 'Damascus Ember',       rarity: 'gold', rough: 0.3,  metal: 0.75, knife: true },
   { id: 'k_lilyfang',   name: 'Lily Fang',            rarity: 'gold', rough: 0.35, metal: 0.5,  knife: true },
-  { id: 'k_obsidian',   name: 'Obsidian Fade',        rarity: 'gold', rough: 0.2,  metal: 0.6,  knife: true }
+  { id: 'k_obsidian',   name: 'Obsidian Fade',        rarity: 'gold', rough: 0.2,  metal: 0.6,  knife: true },
+  { id: 'k_sunset',     name: 'Sunset Fade',          rarity: 'gold', rough: 0.2,  metal: 0.65, knife: true },
+  { id: 'k_tigertooth', name: 'Tiger Tooth',          rarity: 'gold', rough: 0.25, metal: 0.8,  knife: true }
 ];
 const BY_ID = {}; for (const s of LIST) BY_ID[s.id] = s;
 
@@ -202,6 +215,77 @@ const PAINT = {
     const cols = { petal: '#d40f2a', petal2: '#ff2a40', stamen: 'rgba(240,40,60,.95)', anther: '#ffc070', core: '#6a0410' };
     for (const [hx, hy, sz] of heads) { const seed = R() * 1e9; wrap(S, (ox, oy) => { if (Math.abs(ox) + Math.abs(oy) > S) return; lily(g, hx * S + ox, hy * S + oy, sz, rng(seed), cols); }); }
   },
+  // ---- v2.0 finishes
+  jungle_camo(g, S, R) {
+    g.fillStyle = '#5d6b3a'; g.fillRect(0, 0, S, S);
+    for (const [col, n, r] of [['#3d4a26', 10, 34], ['#7d8a4e', 8, 26], ['#2b2a1c', 7, 18], ['#8c7a4a', 5, 16]]) for (let i = 0; i < n; i++) { const x = R() * S, y = R() * S, rr = r * (0.7 + R() * 0.6), seed = R() * 1e9; wrap(S, (ox, oy) => { blobPath(g, x + ox, y + oy, rr, rng(seed), 7); g.fillStyle = col; g.fill(); }); }
+    grain(g, S, R, 1400, 0.12);
+  },
+  urban_grey(g, S, R) {
+    g.fillStyle = '#7b7f84'; g.fillRect(0, 0, S, S);
+    const cell = 16; for (let y = 0; y < S; y += cell) for (let x = 0; x < S; x += cell) { const r = R(); if (r < 0.55) continue; g.fillStyle = r < 0.75 ? '#5a5e63' : r < 0.92 ? '#a3a7ab' : '#3a3d41'; g.fillRect(x, y, cell * (R() < 0.5 ? 2 : 1), cell); }
+    grain(g, S, R, 1000, 0.1);
+  },
+  safety_net(g, S, R) {
+    g.fillStyle = '#e9e6dc'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = '#d95b14'; g.lineWidth = 7; for (let i = -S; i < S * 2; i += 28) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.stroke(); g.beginPath(); g.moveTo(i + S, 0); g.lineTo(i, S); g.stroke(); }
+    grain(g, S, R, 1600, 0.14);
+  },
+  hex_grid(g, S, R) {
+    g.fillStyle = '#1c2a33'; g.fillRect(0, 0, S, S);
+    const r = 16, h = r * Math.sqrt(3);
+    for (let row = -1; row < S / h + 1; row++) for (let col = -1; col < S / (r * 1.5) + 1; col++) {
+      const cx = col * r * 1.5, cy = row * h + (col % 2 ? h / 2 : 0);
+      g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)); } g.closePath();
+      g.fillStyle = R() < 0.18 ? '#2f8fbf' : '#243844'; g.fill(); g.strokeStyle = '#4fc3ff'; g.lineWidth = 1; g.stroke();
+    }
+  },
+  cobalt_fade(g, S) {
+    const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#0a1a5c'); gr.addColorStop(0.5, '#1f5fd6'); gr.addColorStop(1, '#8fd8ff');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    const sh = g.createLinearGradient(0, 0, 0, S); sh.addColorStop(0, 'rgba(255,255,255,.2)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(0, 0, S, S);
+  },
+  koi_scale(g, S, R) {
+    g.fillStyle = '#f4efe6'; g.fillRect(0, 0, S, S);
+    const r = 18;
+    for (let row = 0; row < S / (r * 0.7) + 2; row++) for (let col = -1; col < S / r + 1; col++) {
+      const cx = col * r + (row % 2 ? r / 2 : 0), cy = row * r * 0.7;
+      g.beginPath(); g.arc(cx, cy, r * 0.62, 0, Math.PI); g.fillStyle = R() < 0.45 ? '#e8541e' : R() < 0.3 ? '#1a1a1a' : '#fbf6ee'; g.fill();
+      g.strokeStyle = 'rgba(120,60,30,.45)'; g.lineWidth = 1.2; g.stroke();
+    }
+  },
+  torii_red(g, S, R) {
+    const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, '#d0101e'); gr.addColorStop(1, '#8a0612'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#111'; g.fillRect(0, S * 0.12, S, S * 0.07); g.fillRect(0, S * 0.8, S, S * 0.05);
+    g.strokeStyle = 'rgba(255,215,140,.85)'; g.lineWidth = 2; for (let x = 12; x < S; x += 48) { g.beginPath(); g.arc(x + 12, S * 0.5, 10, 0, 7); g.stroke(); g.beginPath(); g.arc(x + 12, S * 0.5, 4, 0, 7); g.stroke(); }
+    grain(g, S, R, 900, 0.08);
+  },
+  ruby_marble(g, S, R) {
+    g.fillStyle = '#5a0614'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 18; i++) { g.strokeStyle = `rgba(${200 + R() * 55},${40 + R() * 60},${70 + R() * 60},${0.25 + R() * 0.4})`; g.lineWidth = 1 + R() * 5; g.beginPath(); let x = R() * S, y = 0; g.moveTo(x, y); while (y < S) { x += (R() - 0.5) * 40; y += 12 + R() * 20; g.lineTo(x, y); } g.stroke(); }
+    const sh = g.createRadialGradient(S * 0.3, S * 0.3, 0, S * 0.3, S * 0.3, S * 0.7); sh.addColorStop(0, 'rgba(255,120,150,.25)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(0, 0, S, S);
+  },
+  crimson_web(g, S, R) {
+    g.fillStyle = '#101012'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = '#d01028'; g.lineWidth = 1.6;
+    for (const [cx, cy] of [[S * 0.3, S * 0.35], [S * 0.78, S * 0.7]]) { for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * S * 0.6, cy + Math.sin(a) * S * 0.6); g.stroke(); } for (let r = 10; r < S * 0.6; r += 14) { g.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2; const rr = r * (0.92 + R() * 0.1); k ? g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : g.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.stroke(); } }
+  },
+  blood_moon(g, S, R) {
+    const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, '#12040a'); gr.addColorStop(1, '#3a0614'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,220,220,${R() * 0.7})`; g.fillRect(R() * S, R() * S * 0.6, 1.4, 1.4); }
+    const m = g.createRadialGradient(S * 0.62, S * 0.36, 4, S * 0.62, S * 0.36, 58); m.addColorStop(0, '#ff6a3a'); m.addColorStop(0.6, '#d0142a'); m.addColorStop(1, 'rgba(200,10,30,0)');
+    g.fillStyle = m; g.beginPath(); g.arc(S * 0.62, S * 0.36, 58, 0, 7); g.fill();
+    const cols = { petal: '#c80c26', petal2: '#ff2a40', stamen: 'rgba(255,170,120,.95)', anther: '#ffd0a0', core: '#ff8040' };
+    lily(g, S * 0.24, S * 0.78, 46, R, cols);
+  },
+  k_sunset(g, S) {
+    const gr = g.createLinearGradient(0, 0, S, 0); gr.addColorStop(0, '#ffd23a'); gr.addColorStop(0.45, '#ff5a3a'); gr.addColorStop(0.8, '#c0208a'); gr.addColorStop(1, '#5a20c0');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  },
+  k_tigertooth(g, S, R) {
+    const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, '#ffd75a'); gr.addColorStop(1, '#e29a1a'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    g.fillStyle = 'rgba(90,40,10,.85)'; for (let i = 0; i < 14; i++) { const x = R() * S; g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + 18, S * 0.3, x - 6 + R() * 20, S * (0.4 + R() * 0.3)); g.quadraticCurveTo(x + 4, S * 0.25, x + 10, 0); g.fill(); }
+  },
   k_damascus(g, S, R) {
     g.fillStyle = '#6c6c70'; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 46; i++) {
@@ -226,6 +310,42 @@ const PAINT = {
   }
 };
 
+
+// ---------------------------------------------------------------- v2.0 items + cases (fake in-game credits only; no real money)
+// an item is a finish on one weapon. 38 weapon items + 5 knives.
+const ITEM_DEFS = [
+  ['ak47', 'desert_camo'], ['ak47', 'tiger_orange'], ['ak47', 'koi_scale'], ['ak47', 'redline_black'], ['ak47', 'higanbana'], ['ak47', 'blood_moon'],
+  ['m4a1', 'urban_grey'], ['m4a1', 'hex_grid'], ['m4a1', 'cobalt_fade'], ['m4a1', 'neon_circuit'], ['m4a1', 'ruby_marble'], ['m4a1', 'gold_leaf'],
+  ['awp', 'safety_net'], ['awp', 'ocean_wave'], ['awp', 'sakura_pink'], ['awp', 'crimson_web'], ['awp', 'higanbana'],
+  ['galil', 'jungle_camo'], ['galil', 'carbon_fiber'], ['galil', 'torii_red'],
+  ['famas', 'arctic_digi'], ['famas', 'toxic_hazard'], ['famas', 'midnight_gal'],
+  ['mp5', 'jungle_camo'], ['mp5', 'hex_grid'], ['mp5', 'koi_scale'],
+  ['pump', 'desert_camo'], ['pump', 'tiger_orange'], ['pump', 'torii_red'],
+  ['glock', 'safety_net'], ['glock', 'ocean_wave'], ['glock', 'crimson_web'],
+  ['usp', 'urban_grey'], ['usp', 'cobalt_fade'], ['usp', 'blood_moon'],
+  ['deagle', 'carbon_fiber'], ['deagle', 'sakura_pink'], ['deagle', 'gold_leaf'],
+  ['knife', 'k_damascus'], ['knife', 'k_lilyfang'], ['knife', 'k_obsidian'], ['knife', 'k_sunset'], ['knife', 'k_tigertooth']
+];
+const ITEMS = ITEM_DEFS.map(([w, f]) => ({ id: w + ':' + f, w, f, rarity: BY_ID[f].rarity, name: BY_ID[f].name }));
+const ITEM_BY_ID = {}; for (const it of ITEMS) ITEM_BY_ID[it.id] = it;
+// drop odds per rarity (sum 100): roughly CS-like, with Consumer/Industrial at the bottom and a rare knife on top
+const ODDS = { consumer: 42, industrial: 26, milspec: 18, restricted: 8.6, classified: 3.6, covert: 1.4, gold: 0.4 };
+const CASES = [
+  { id: 'lily', name: 'Higanbana Case', price: 250, color: '#c8102e', weapons: null },
+  { id: 'kuro', name: 'Kurogane Rifle Case', price: 350, color: '#4a7ab0', weapons: ['ak47', 'm4a1', 'galil', 'famas', 'awp'] },
+  { id: 'side', name: 'Sidearm Case', price: 150, color: '#c89a3a', weapons: ['glock', 'usp', 'deagle', 'mp5', 'pump'] }
+];
+function caseItems(c) { return ITEMS.filter((it) => it.w === 'knife' || !c.weapons || c.weapons.indexOf(it.w) >= 0); }
+// roll a case: rarity by ODDS (only rarities the case holds), then a uniform item of that rarity
+function openCase(caseId, rand) {
+  rand = rand || Math.random; const c = CASES.find((x) => x.id === caseId); if (!c) return null;
+  const pool = caseItems(c), rars = Object.keys(ODDS).filter((r) => pool.some((it) => it.rarity === r));
+  const tot = rars.reduce((n, r) => n + ODDS[r], 0); let x = rand() * tot, rar = rars[rars.length - 1];
+  for (const r of rars) { if (x < ODDS[r]) { rar = r; break; } x -= ODDS[r]; }
+  const l = pool.filter((it) => it.rarity === rar); return l[Math.floor(rand() * l.length)];
+}
+// odds shown in the shop for one case
+function caseOdds(caseId) { const c = CASES.find((x) => x.id === caseId), pool = caseItems(c), rars = Object.keys(ODDS).filter((r) => pool.some((it) => it.rarity === r)), tot = rars.reduce((n, r) => n + ODDS[r], 0); return rars.map((r) => ({ rarity: r, pct: ODDS[r] / tot * 100 })); }
 const canvasCache = {};
 function canvas(id, size) {
   size = size || 256; const key = id + '@' + size;
@@ -240,5 +360,5 @@ function swatch(id) { if (swatchCache[id]) return swatchCache[id]; const c = can
 function get(id) { return BY_ID[id] || null; }
 function forWeapon(wid) { return LIST.filter((s) => (wid === 'knife') === !!s.knife).sort((a, b) => RARITY[a.rarity].order - RARITY[b.rarity].order); }
 
-window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch };
+window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch, ITEMS, item: (id) => ITEM_BY_ID[id] || null, CASES, caseItems, openCase, caseOdds, ODDS };
 })();
