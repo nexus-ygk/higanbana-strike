@@ -1,4 +1,4 @@
-// Higanbana Strike v2.1: map definitions (v1.3 format for the first three maps, ASCII grids for the v2.0 maps). Grid of S=3 m cells (x east, z south); WALL unless carved.
+// Higanbana Strike v3.0: map definitions (v3.0 adds de_tetsudo) (v1.3 format for the first three maps, ASCII grids for the v2.0 maps). Grid of S=3 m cells (x east, z south); WALL unless carved.
 // carve: open floor rects [x0,z0,x1,z1]; walls/crates: single cells; sites/spawn: cell rects.
 // wp: waypoint areas bots pick at random on the way to a site (side 'A', 'B' or 'M' = mid, usable for either).
 // ctHold: areas CT bots pick at random to hold (side A/B/M). Dressing lists are visual only (art.js snaps *At entries to the nearest wall face).
@@ -333,6 +333,70 @@ list.ofisu = {
 };
 
 
+// ---------------------------------------------------------------- de_tetsudo (v3.0): rail yard. A is a station platform (1.2 m) beside a
+// freight train you can climb onto from stacked crates, B is a locomotive depot under a signal-box deck (walk under it), and a
+// footbridge (2.8 m) crosses mid with stairs at both ends. The long A corridor has a raised hump; T spawn has a loading dock.
+list.tetsudo = {
+  id: 'tetsudo', name: 'de_tetsudo', tag: 'rail yard · station platform · footbridge', gw: 40, gh: 34, wallH: 6,
+  theme: { wallTex: 'brick', groundTex: 'asphalt', platTex: 'stone', stairTex: 'metal', wall: 0xfff6ee, ground: 0xffffff, sand: 0x8c8880, trim: 0xd0c8bc, leaf: 0x5a7a3a },
+  ascii: [
+    '########################################',
+    '##BBBBBBBBBBB##CCCCCCCCCC##AAAAAAA3333##',
+    '##BBBBBBBBBBB..CCCCCCCCCC..AAAAAAA3333##',
+    '##BBBBBBBBBBB..CCCCCCCCCC..AAAAAAA3333##',
+    '##BBBBBBBBBBB##CCCCCCCCCC##AAAAAAA3333##',
+    '##BBBBBBBBBBB#####....#####AAAAAAA3333##',
+    '##BBBBBBBBBBB#####....#####AAAAAAA3333##',
+    '##BBBBBBBBBBB#####..x.#####AAAAAAA3333##',
+    '##BBBBBBBBBBB.........#####AAAAAAAAAAA##',
+    '##BBBBBBBBBBB..............AAAAAAAAAAA##',
+    '##BBBBBBBBBBB#####.........AAAAAAAAAAA##',
+    '###....###########....#####AAAAAAAAAAA##',
+    '###....###########....#########....#####',
+    '###....###########....#########....#####',
+    '###....###########....#########.x..#####',
+    '###................................#####',
+    '###.......................x........#####',
+    '###....###########....#########....#####',
+    '###....###########....#########1111#####',
+    '###..x.###########....#########2222#####',
+    '###....###########....#########2222#####',
+    '###....###########....#########2222#####',
+    '###....###########.x..#########1111#####',
+    '###....###########....#########....#####',
+    '###....###########....#########....#####',
+    '###....###########....#########....#####',
+    '###...........####....#########....#####',
+    '###......x....####....#########....#####',
+    '###...........TTTTTTTTTTTT.........#####',
+    '###...........TTxTTTTTTTTT.........#####',
+    '##############TTTTTTTTTTxT##############',
+    '##############2222TTTTTTTT##############',
+    '##############2222TTTTTTTT##############',
+    '########################################'
+  ],
+  stairs: [[34, 8, 'n', 0, 1.2], [33, 3, 'e', 0, 1.2], [5, 2, 'w', 0, 2.4], [16, 15, 'e', 0, 2.8], [23, 15, 'w', 0, 2.8], [18, 31, 'w', 0, 0.8]],
+  decks: [[2, 1, 4, 3, 2.4], [17, 15, 22, 15, 2.8]],
+  boxes: [[30, 4.0, 'container', 1.5708, 0x3a6a4a], [30, 9.3, 'container', 1.5708, 0x8a3a2a], [29.2, 4, 'crate2l', 0], [28.4, 7.6, 'pallet'],
+    [36.5, 5.5, 'crate', 0, null, 1.2], [34.4, 5.2, 'wallseg', 1.5708, null, 1.2], [36.4, 1.6, 'vending', 0, null, 1.2], [36.6, 9.5, 'cratestack'],
+    [8.5, 4.0, 'truck', 0, 0x2a2e34], [10.5, 8.0, 'cratestack'], [6.5, 7.0, 'crate2l', 0], [11.5, 1.8, 'wallseg', 0], [4, 8.5, 'pallet'], [2.6, 6.5, 'shelf', 1.5708],
+    [16.6, 2.6, 'pallet'], [23.4, 3.4, 'crate'], [4.5, 22, 'forklift', 1.5708], [21.5, 31.5, 'container', 0, 0xa33a2a], [32.5, 26, 'car', 1.5708, 0xd8d0c0],
+    [10.5, 27.5, 'cratestack'], [28.5, 28.5, 'pallet'], [33.5, 13, 'crate2l', 1.5708], [12.5, 15.5, 'wallseg', 1.5708]],
+  sites: null, spawn: null,
+  wp: [{ side: 'A', r: R(31, 12, 34, 17) }, { side: 'A', r: R(31, 23, 34, 28) }, { side: 'A', r: R(24, 15, 30, 16) }, { side: 'A', r: R(22, 9, 26, 10) },
+    { side: 'M', r: R(18, 17, 21, 25) }, { side: 'M', r: R(18, 10, 21, 13) }, { side: 'B', r: R(3, 12, 6, 20) }, { side: 'B', r: R(3, 21, 6, 29) }, { side: 'B', r: R(7, 15, 15, 16) }, { side: 'B', r: R(13, 8, 17, 9) }],
+  ctHold: [{ side: 'A', r: R(27, 1, 37, 11) }, { side: 'A', r: R(34, 1, 37, 7) }, { side: 'A', r: R(31, 12, 34, 14) }, { side: 'A', r: R(25, 2, 26, 3) },
+    { side: 'B', r: R(2, 1, 12, 10) }, { side: 'B', r: R(13, 8, 14, 9) }, { side: 'B', r: R(3, 11, 6, 12) }, { side: 'B', r: R(13, 2, 14, 3) }, { side: 'M', r: R(18, 5, 21, 8) }, { side: 'M', r: R(18, 12, 21, 13) }],
+  floors: [[15, 1, 24, 4, 5], [27, 1, 33, 11, 4], [14, 28, 25, 30, 7]],
+  signAt: [['A', 0, 32.5, 11.6], ['B', 0, 4.5, 10.6], ['A', 1, 26, 8.6], ['B', -1, 14.5, 7.6], ['A', 0, 30, 14.4], ['B', -1, 7, 14.4]],
+  doorAt: [[13.5, 1.5], [26, 1.5], [2.5, 28], [34.5, 29]],
+  barrels: [[27.4, 11.4], [26.6, 15.4], [7.4, 1.4], [3.4, 10.6], [14.6, 26.4], [30.6, 29.4], [21.6, 5.4], [17.4, 26.4]],
+  sandbags: [[19.5, 13.6, 0]],
+  trees: [[6.5, 28.5], [25.5, 28.6]], planters: [[18.4, 1.6], [21.6, 1.6], [34.6, 15.6]],
+  bannerAt: [[20, 0.5], [17.9, 11], [21.9, 20], [30.9, 20], [2.9, 18], [13.9, 30], [26.5, 0.5], [12.5, 10.5]]
+};
+
+
 // v2.0 prop kinds: footprint w (along x before rotation) x d, collision height h (m). Shared by game.js (collision) and art.js (models)
 const KINDS = {
   container: { w: 6.0, d: 2.44, h: 2.6, mat: 'metal' }, car: { w: 4.3, d: 1.85, h: 1.45, mat: 'metal' }, truck: { w: 7.5, d: 2.5, h: 3.2, mat: 'metal' },
@@ -345,6 +409,6 @@ const KINDS = {
   crate: { w: 1.2, d: 1.2, h: 1.2, mat: 'crate' }, crate2: { w: 1.2, d: 1.2, h: 2.4, mat: 'crate' },
   crate2l: { w: 1.2, d: 1.2, h: 2.4, mat: 'crate', step: { w: 1.2, h: 1.2, off: -1.2 } }, wallseg: { w: 3.0, d: 0.35, h: 1.15, mat: 'stone' }
 };
-const order = ['higanbana', 'dustline', 'mirador', 'kurogane', 'akamachi', 'ofisu'];
+const order = ['higanbana', 'dustline', 'mirador', 'kurogane', 'akamachi', 'ofisu', 'tetsudo'];
 window.HGBMaps = { list, order, KINDS, get: (id) => list[id] || list.higanbana };
 })();

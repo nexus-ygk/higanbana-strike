@@ -2,13 +2,13 @@
 
 **Play it online: https://nexus-ygk.github.io/higanbana-strike/**
 
-Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. 5v5 bomb defusal against bots on six maps, with Source-style bhop and air strafing, a buy menu, weapon cases, skins with float and pattern, a market for fake credits, and career stats.
+Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. Bomb defusal or deathmatch, against bots or with friends online (peer-to-peer, up to 10 players), on seven maps. Source-style bhop and air strafing, a buy menu, levels 1-40 with reward skins, daily and weekly challenges, weapon cases, skins with float and pattern, a market for fake credits, and career stats.
 
 ## Play / download
 - **Online:** open the link above in Chrome, Edge or Firefox (needs WebGL). Click the game to capture the mouse.
 - **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download the **higanbana-strike-site-vX.Y.Z.zip** asset (or Source code zip) from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
 
-Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step). All art is procedural (canvas textures and code-built models, no image files). Changes per version are in [CHANGELOG.md](CHANGELOG.md).
+Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step; PeerJS 1.5.4 from unpkg is loaded only when you go online). All art and sound are procedural (canvas textures, code-built models, WebAudio synthesis; no image or audio files). Changes per version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Controls
 | Key | Action |
@@ -20,13 +20,33 @@ Plain static files: `index.html`, `skins.js`, `art.js`, `maps.js`, `game.js` (th
 | Ctrl / C | Crouch (crouch in the air to jump higher onto boxes and cars) |
 | R | Reload |
 | 1 / 2 / 3 / 4, Q | Primary / pistol / knife / grenade, last weapon |
-| F | Inspect: shows the skin's wear, float and seed (scopes the AWP when the mouse can't be captured) |
-| B | Buy menu (in spawn, during buy time) |
+| F | Inspect: shows the skin's wear, float and seed (scopes the AWP / SG 553 when the mouse can't be captured) |
+| B | Buy menu (in spawn, during buy time; in Deathmatch in the first 12 s after you spawn). 1-9 and 0 buy guns and armor, - buys an HE grenade, = a defuse kit |
 | E (hold) | Plant / defuse the bomb |
 | G | Drop the bomb (if you carry it), else your primary |
 | Tab | Scoreboard (shows your teammates' bot roles) |
 | Esc | Pause (Settings, Controls, Inventory, Shop, Market, Stats) |
 | Arrow keys | Look, when the mouse can't be captured (or hold right-click and drag) |
+
+## Modes
+- **Bomb Defusal**: 5v5 rounds. Ts plant the bomb at A or B, CTs stop them or defuse it. Buy each round, halftime side swap, first to 5 or 8 rounds.
+- **Deathmatch** (team deathmatch): respawn 2.5 s after you die, at a spot away from enemies, with 1.5 s of spawn protection. Guns are free for 12 s after each spawn (press B) and your last pick comes back next life. First team to 25 / 40 kills, or the most kills after 5 / 8 minutes.
+
+## Multiplayer (peer-to-peer)
+1. Main menu > **Multiplayer**. Type your name.
+2. **Host a game**. You get a room code (like `QNEX8`) and an invite link (`https://nexus-ygk.github.io/higanbana-strike/?join=QNEX8`). Send either to your friends.
+3. Friends open the link (it connects on its own) or press Multiplayer, type the code and press **Join**.
+4. Everyone picks a team. The host picks the map, mode, length and bot difficulty, then presses **Start match**. Bots fill the empty slots (10 players max).
+- The host's browser runs the match (bots, hits, rounds) and sends updates about 20 times a second. Your own movement is predicted on your screen, other players are drawn slightly behind real time so they move smoothly.
+- Names, pings (Tab scoreboard and lobby) and every player's equipped skins show for everyone.
+- Friends can join a match that is already running: they take over a bot (in Bomb Defusal they spawn next round). If a friend leaves, a bot takes over. If the host leaves, the match ends for everyone with a message.
+- **How it connects, honestly:** it uses the free public PeerJS broker (0.peerjs.com) to introduce the browsers, then a direct WebRTC connection between them. There is no game server and no TURN relay of our own (PeerJS's default public STUN/TURN servers are used, best-effort). Some strict networks and NATs (some school, office or mobile networks) block direct connections, and joining can fail there. Everyone needs the same game version (reload the page if the host updated).
+
+## Levels, rewards and challenges
+- Finishing a match gives XP: 100 for finishing, +150 for a win, +15 per round won, +15 per kill (12 in Deathmatch), +10 per headshot kill, +40 per plant, +50 per defuse, +75 for MVP. Quitting early gives nothing.
+- **Levels 1-40.** Your level badge and XP bar are in the main menu; click it (or Rewards) to open the reward track and claim rewards: credits every level, a free case every 3rd level, and an exclusive **Level Reward** skin every 5th level (Glock-18 Ember Ribbon at 5, MP9 Paper Cranes at 10, USP-S Ukiyo Wave at 15, MAC-10 Kintsugi at 20, SG 553 Neon Torii at 25, Desert Eagle Oni Lacquer at 30, AK-47 Moonlit Lily at 35, Higanbana Crown knife at 40). Level Reward skins never drop from cases; they get a float and pattern seed like any other item.
+- **Challenges:** 3 daily and 3 weekly ones (for example "Get 10 headshot kills", "Get 8 kills with SMGs", "Finish 2 online matches") give extra XP when you finish them.
+- Saved in your browser (localStorage) with your inventory. Older saves keep all items and credits and start at level 1.
 
 ## Maps (pick one in the main menu)
 Every map has A and B bomb sites, T and CT spawns with buy zones, props with collision and several height levels the bots use too. In v2.1 each map got walk-under decks (catwalks and balconies with space beneath), stacked crates you can climb and half walls, so there are more angles to clear.
@@ -39,6 +59,7 @@ Every map has A and B bomb sites, T and CT spawns with buy zones, props with col
 | de_kurogane | docks warehouse (A) and container yard (B) | warehouse catwalk decks (2.4 m, walk under them), container stacks with a crate climb route, loading dock, trucks, forklift, shelves, pillars |
 | de_akamachi | red spider lily town | shrine courtyard on stone terraces (A), hump bridge in mid, market balcony deck over B, torii gates, lanterns, crates and half walls on the terraces |
 | de_ofisu | office block under a 6 m ceiling | atrium mezzanine deck (2.8 m, walk under it), raised conference stage (A), storage crates and partitions, desks, cubicles, a parking level at T spawn |
+| de_tetsudo (v3.0) | rail yard | A station platform (1.2 m) beside a freight train you can climb onto from stacked crates, B depot with a walk-under signal-box deck, 2.8 m footbridge over mid, raised hump on long A, loading dock in T spawn |
 
 ## Bots
 - **Difficulty:** Easy, Normal, Hard (default) and Expert. v2.0 Normal is about as strong as v1.4 Hard; every tier is harder than before. Difficulty sets reaction time, aim spread and how fast aim settles, headshot rate, turn speed and which tactics a bot uses. Bot guns still deal 7% less damage than yours.
@@ -48,21 +69,27 @@ Every map has A and B bomb sites, T and CT spawns with buy zones, props with col
 
 ## Cases, skins, market and credits (fake currency)
 - **Credits** are earned at the end of every finished match: win 100 / loss 40, +10 per round won, +5 per kill, +3 per headshot kill, +15 per bomb plant, +20 per defuse, +50 if you are MVP. You start with 500. Quitting a match early earns nothing.
-- **Shop:** three cases (Higanbana Case 250, Kurogane Rifle Case 350, Sidearm Case 150). Opening one plays a CS-style spinning reel and drops one item. Drop odds (shown in the shop): Consumer 42%, Industrial 26%, Mil-Spec 18%, Restricted 8.6%, Classified 3.6%, Covert 1.4%, ★ Rare Special knife 0.4%.
-- **43 items:** 38 weapon skins across all 10 guns plus 5 knife finishes, all procedural patterns (camos, fades, hex grid, koi scales, torii lacquer, ruby marble, crimson threads, blood moon, higanbana bloom...).
+- **Shop:** four cases (Higanbana Case 250, Kurogane Rifle Case 350, Sidearm Case 150, Tetsudo Case 300 - new in v3.0 with the MAC-10, MP9 and SG 553). Free cases from the level track show an Open free button. Opening one plays a CS-style spinning reel and drops one item. Drop odds (shown in the shop): Consumer 42%, Industrial 26%, Mil-Spec 18%, Restricted 8.6%, Classified 3.6%, Covert 1.4%, ★ Rare Special knife 0.4%.
+- **61 case items + 8 level rewards:** 56 weapon skins across all 13 guns plus 5 knife finishes in cases, all procedural patterns (camos, fades, hex grid, koi scales, torii lacquer, ruby marble, crimson threads, blood moon, higanbana bloom...).
 - **Float, wear and pattern:** every item has its own float (0-1, inside a range per finish) and pattern seed (0-999). Wear: Factory New < 0.07, Minimal Wear < 0.15, Field-Tested < 0.38, Well-Worn < 0.45, Battle-Scarred above. Higher float means more scratches, fading and chipped paint on the gun. The seed moves the pattern; fades get a fade %, and a few seeds per finish are named rare patterns (Full Bloom, Golden Koi, Ruby Heart and others) that look different and are worth more.
 - **Inventory:** every item is listed on its own with wear, float and seed; equip one per weapon. It shows on your first-person weapon, in the 3D preview and when you inspect (F). Bots carry finishes with their own float and seed.
 - **Market:** quick sell an item at market price (minus a 5% fee), list it at your own price (sells in seconds near market, slower when you ask more, never above +12%), or buy from 24 bot listings that refresh daily. Prices depend on rarity, wear, float (low floats sell for more), rare patterns and a daily drift; each item shows a 14-day sparkline.
 - Credits, inventory, market listings, stats and settings are saved in your browser (localStorage). If storage is blocked (for example in a sandboxed frame) they last until you close the page.
-- **There is no real money anywhere in Higanbana Strike.** Items can be sold for in-game credits only, on the in-game Market. Credits can't be bought or cashed out, and there's no trading with other players. Skins from older versions are kept; v2.0 items got a random float and seed once.
+- **There is no real money anywhere in Higanbana Strike.** Credits are earned by playing only. Items can be sold for in-game credits only, on the in-game Market. Credits can't be bought or cashed out, and there's no trading with other players. Skins from older versions are kept; v2.0 items got a random float and seed once.
 
 ## Features
-- Six maps, T or CT side, four bot difficulties with roles
+- Seven maps, Bomb Defusal or Deathmatch, offline with bots or online with friends, T or CT side, four bot difficulties with roles
 - Bomb plant and defuse, buy menu (pistols, SMG, shotgun, rifles, AWP, armor, HE, kit), money and loss bonus, halftime side swap
 - Source movement: 100 Hz tick, bhop, air strafing, crouch jumps, speedometer
 - Brighter v2.0 lighting (stronger sky fill, warmer sun, light haze, ACES tone mapping, sRGB, soft shadows) and procedural textures for concrete, brick, plaster, wood, metal, sand, asphalt and carpet
 - Proportioned soldiers in team camo with plate carriers, packs, helmets and pads, walk/run/crouch/aim/death animation; detailed guns including distinct Galil and FAMAS
 - Custom crosshair, hit markers, match length (first to 5 or 8) and career stats
+
+## Weapons
+Pistols: Glock-18 (T), USP-S (CT), Desert Eagle. SMGs: MAC-10 (T), MP9 (CT), MP5. Pump shotgun. Rifles: Galil (T), FAMAS (CT), AK-47 (T), M4A1 (CT), SG 553 (zoom). AWP. HE grenade, knife. Each automatic gun has its own spray pattern; bullets go through wooden crates (up to 1.3 m) with less damage.
+
+## v3.0
+Multiplayer, levels and rewards, challenges, Deathmatch, de_tetsudo, MAC-10 / MP9 / SG 553, the Tetsudo Case, reworked animations and sound, grenade and prop physics, bullet penetration and more model detail. Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## v2.1
 Realistic soldier models, more height and angles on every map, float / wear / pattern seeds on skins, and a Market to sell and buy items for fake credits. Details in [CHANGELOG.md](CHANGELOG.md).

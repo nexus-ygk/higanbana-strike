@@ -13,7 +13,8 @@ const RARITY = {
   restricted: { name: 'Restricted',       color: '#8847ff', order: 3 },
   classified: { name: 'Classified',       color: '#d32ce6', order: 4 },
   covert:     { name: 'Covert',           color: '#eb4b4b', order: 5 },
-  gold:       { name: '\u2605 Rare Special', color: '#e4ae39', order: 6 }
+  gold:       { name: '\u2605 Rare Special', color: '#e4ae39', order: 6 },
+  level:      { name: 'Level Reward',     color: '#2fd6a8', order: 4 } // v3.0: only from the level track, never from cases
 };
 
 // rough/metal feed MeshStandardMaterial; knife: true = knife-only finish
@@ -41,6 +42,22 @@ const LIST = [
   { id: 'ruby_marble',  name: 'Ruby Marble',          rarity: 'classified', rough: 0.3,  metal: 0.3 },
   { id: 'crimson_web',  name: 'Crimson Threads',      rarity: 'classified', rough: 0.45, metal: 0.15 },
   { id: 'blood_moon',   name: 'Blood Moon',           rarity: 'covert',     rough: 0.35, metal: 0.25, glow: 0.2 },
+  // v3.0 Tetsudo Case finishes
+  { id: 'signal_green', name: 'Signal Green',         rarity: 'consumer',   rough: 0.6,  metal: 0.1 },
+  { id: 'rail_rust',    name: 'Rail Rust',            rarity: 'industrial', rough: 0.9,  metal: 0.2 },
+  { id: 'night_express',name: 'Night Express',        rarity: 'milspec',    rough: 0.4,  metal: 0.25, glow: 0.2 },
+  { id: 'lantern_glow', name: 'Lantern Glow',         rarity: 'restricted', rough: 0.5,  metal: 0.05, glow: 0.3 },
+  { id: 'steam_dragon', name: 'Steam Dragon',         rarity: 'classified', rough: 0.4,  metal: 0.3 },
+  { id: 'shinkansen',   name: 'Shinkansen',           rarity: 'covert',     rough: 0.25, metal: 0.35 },
+  // v3.0 level rewards (exclusive: earned on the level track, can't drop from cases)
+  { id: 'lv_ember',     name: 'Ember Ribbon',         rarity: 'level', rough: 0.45, metal: 0.2, glow: 0.15 },
+  { id: 'lv_crane',     name: 'Paper Cranes',         rarity: 'level', rough: 0.6,  metal: 0.05 },
+  { id: 'lv_ukiyo',     name: 'Ukiyo Wave',           rarity: 'level', rough: 0.5,  metal: 0.1 },
+  { id: 'lv_kintsugi',  name: 'Kintsugi',             rarity: 'level', rough: 0.3,  metal: 0.55 },
+  { id: 'lv_torii',     name: 'Neon Torii',           rarity: 'level', rough: 0.35, metal: 0.2, glow: 0.4 },
+  { id: 'lv_oni',       name: 'Oni Lacquer',          rarity: 'level', rough: 0.3,  metal: 0.3 },
+  { id: 'lv_moonlily',  name: 'Moonlit Lily',         rarity: 'level', rough: 0.4,  metal: 0.15, glow: 0.12 },
+  { id: 'k_lv_crown',   name: 'Higanbana Crown',      rarity: 'level', rough: 0.25, metal: 0.7,  knife: true },
   // knife-only finishes
   { id: 'k_damascus',   name: 'Damascus Ember',       rarity: 'gold', rough: 0.3,  metal: 0.75, knife: true },
   { id: 'k_lilyfang',   name: 'Lily Fang',            rarity: 'gold', rough: 0.35, metal: 0.5,  knife: true },
@@ -280,6 +297,90 @@ const PAINT = {
     const cols = { petal: '#c80c26', petal2: '#ff2a40', stamen: 'rgba(255,170,120,.95)', anther: '#ffd0a0', core: '#ff8040' };
     lily(g, S * 0.24, S * 0.78, 46, R, cols);
   },
+  // ---- v3.0 Tetsudo Case
+  signal_green(g, S, R) {
+    g.fillStyle = '#2f6b3a'; g.fillRect(0, 0, S, S);
+    g.fillStyle = 'rgba(255,255,255,.08)'; for (let y = 0; y < S; y += 32) g.fillRect(0, y, S, 2);
+    g.font = 'bold 30px monospace'; g.fillStyle = 'rgba(240,230,170,.55)'; for (let i = 0; i < 6; i++) g.fillText(String(Math.floor(R() * 90) + 10), R() * S * 0.8, 30 + R() * (S - 30));
+    g.fillStyle = '#e8c228'; for (let x = -S; x < S * 2; x += 36) { g.beginPath(); g.moveTo(x, S - 24); g.lineTo(x + 18, S - 24); g.lineTo(x + 42, S); g.lineTo(x + 24, S); g.fill(); }
+    grain(g, S, R, 1800, 0.1);
+  },
+  rail_rust(g, S, R) {
+    g.fillStyle = '#5a3a26'; g.fillRect(0, 0, S, S);
+    for (const [col, n, r] of [['#8a4a22', 16, 30], ['#b0622a', 12, 18], ['#3a2a20', 10, 22], ['#6e6a62', 6, 14]]) for (let i = 0; i < n; i++) { const x = R() * S, y = R() * S, rr = r * (0.6 + R() * 0.8), sd = R() * 1e9; wrap(S, (ox, oy) => { blobPath(g, x + ox, y + oy, rr, rng(sd), 9); g.fillStyle = col; g.fill(); }); }
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(40,20,10,${0.2 + R() * 0.3})`; g.lineWidth = 1 + R() * 2; const x = R() * S; g.beginPath(); g.moveTo(x, R() * S * 0.3); g.lineTo(x + (R() - 0.5) * 6, S * (0.5 + R() * 0.5)); g.stroke(); }
+    grain(g, S, R, 3500, 0.18);
+  },
+  night_express(g, S, R) {
+    const bg = g.createLinearGradient(0, 0, 0, S); bg.addColorStop(0, '#0a0e24'); bg.addColorStop(1, '#1a1446'); g.fillStyle = bg; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 26; i++) { const y = R() * S, x = R() * S, L = 40 + R() * 160, c = ['#ff3a6a', '#3ad0ff', '#ffd24a', '#ffffff'][Math.floor(R() * 4)]; const gr = g.createLinearGradient(x, 0, x + L, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, c); g.strokeStyle = gr; g.lineWidth = 1 + R() * 3; g.beginPath(); g.moveTo(x - S, y); g.lineTo(x + L - S, y); g.moveTo(x, y); g.lineTo(x + L, y); g.stroke(); }
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${R() * 0.7})`; g.fillRect(R() * S, R() * S, 1, 1); }
+  },
+  lantern_glow(g, S, R) {
+    g.fillStyle = '#1e0c08'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 7; i++) { const x = R() * S, y = R() * S, r = 16 + R() * 18; wrap(S, (ox, oy) => {
+      const gr = g.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, r * 2.6); gr.addColorStop(0, 'rgba(255,170,60,.55)'); gr.addColorStop(1, 'rgba(255,120,20,0)'); g.fillStyle = gr; g.fillRect(x + ox - r * 3, y + oy - r * 3, r * 6, r * 6);
+      g.fillStyle = '#e0401c'; g.beginPath(); g.ellipse(x + ox, y + oy, r * 0.8, r, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(80,10,0,.6)'; g.lineWidth = 1.2; for (let k = -2; k <= 2; k++) { g.beginPath(); g.ellipse(x + ox, y + oy, r * 0.8 * Math.cos(k * 0.35), r, 0, 0, 7); g.stroke(); }
+      g.fillStyle = '#2a1408'; g.fillRect(x + ox - r * 0.4, y + oy - r - 3, r * 0.8, 4); g.fillRect(x + ox - r * 0.4, y + oy + r - 1, r * 0.8, 4); }); }
+  },
+  steam_dragon(g, S, R) {
+    g.fillStyle = '#103a36'; g.fillRect(0, 0, S, S);
+    for (let y = 0; y < S + 16; y += 14) for (let x = 0; x < S + 16; x += 16) { const ox = (y / 14) % 2 ? 8 : 0; g.fillStyle = `hsl(${165 + R() * 20},45%,${22 + R() * 14}%)`; g.beginPath(); g.arc(x + ox, y, 9, 0, Math.PI); g.fill(); g.strokeStyle = 'rgba(200,255,230,.25)'; g.lineWidth = 1; g.stroke(); }
+    g.strokeStyle = 'rgba(240,250,255,.55)'; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { let x = R() * S, y = R() * S; g.lineWidth = 3 + R() * 5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { const cx = x + (R() - 0.5) * 80, cy = y - 20 - R() * 30; x += (R() - 0.5) * 60; y -= 30 + R() * 20; g.quadraticCurveTo(cx, cy, x, y); } g.stroke(); }
+  },
+  shinkansen(g, S) {
+    g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#1a4fa8'; g.fillRect(0, S * 0.56, S, S * 0.1); g.fillStyle = '#2a8af0'; g.fillRect(0, S * 0.69, S, S * 0.03);
+    g.fillStyle = '#c8102e'; g.fillRect(0, S * 0.46, S, S * 0.02);
+    const gr = g.createLinearGradient(0, 0, 0, S * 0.4); gr.addColorStop(0, 'rgba(160,180,200,.35)'); gr.addColorStop(1, 'rgba(160,180,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S * 0.4);
+    g.strokeStyle = 'rgba(26,79,168,.35)'; g.lineWidth = 2; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(0, S * 0.78 + i * 6); g.lineTo(S, S * 0.78 + i * 6 - 18); g.stroke(); }
+  },
+  // ---- v3.0 level rewards
+  lv_ember(g, S, R) {
+    g.fillStyle = '#160606'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9; i++) { const y0 = R() * S, amp = 14 + R() * 26, ph = R() * 6.28, w = 6 + R() * 14; const gr = g.createLinearGradient(0, y0 - amp, 0, y0 + amp); gr.addColorStop(0, '#ff8a1a'); gr.addColorStop(0.5, '#ff2a20'); gr.addColorStop(1, '#7a0610'); g.strokeStyle = gr; g.lineWidth = w; g.beginPath(); for (let x = -10; x <= S + 10; x += 6) { const y = y0 + Math.sin(x / S * Math.PI * 2 + ph) * amp; x < -5 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,${150 + R() * 100 | 0},60,${R()})`; g.fillRect(R() * S, R() * S, 1.5, 1.5); }
+  },
+  lv_crane(g, S, R) {
+    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, S, S); grain(g, S, R, 3000, 0.06);
+    for (let i = 0; i < 9; i++) { const x = R() * S, y = R() * S, s = 12 + R() * 14, a = R() * 6.28, col = ['#c8102e', '#1a4fa8', '#e4ae39', '#2a7a4a'][i % 4]; wrap(S, (ox, oy) => { g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.fillStyle = col; g.beginPath(); g.moveTo(-s, 0); g.lineTo(0, -s * 0.5); g.lineTo(s * 1.2, -s * 0.9); g.lineTo(s * 0.3, 0); g.lineTo(s * 1.1, s * 0.2); g.lineTo(0, s * 0.35); g.closePath(); g.fill(); g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.moveTo(0, -s * 0.5); g.lineTo(s * 0.3, 0); g.lineTo(0, s * 0.35); g.fill(); g.restore(); }); }
+  },
+  lv_ukiyo(g, S, R) {
+    g.fillStyle = '#f0e2c0'; g.fillRect(0, 0, S, S);
+    for (let row = 0; row < 7; row++) { const y = row * 42 - 10; for (let x = -40; x < S + 40; x += 48) { for (let k = 4; k >= 1; k--) { g.fillStyle = k % 2 ? '#1c3f78' : '#f4ecd8'; g.beginPath(); g.arc(x + (row % 2) * 24, y + 40, k * 10, Math.PI, 0); g.fill(); } } }
+    g.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(R() * S, R() * S, 1.5 + R() * 2.5, 0, 7); g.fill(); }
+    g.fillStyle = '#c8102e'; g.beginPath(); g.arc(S * 0.78, S * 0.22, 26, 0, 7); g.fill();
+  },
+  lv_kintsugi(g, S, R) {
+    g.fillStyle = '#121214'; g.fillRect(0, 0, S, S); grain(g, S, R, 1500, 0.05);
+    g.lineCap = 'round';
+    for (let i = 0; i < 11; i++) { let x = R() * S, y = R() * S, a = R() * 6.28; g.strokeStyle = '#e4b84a'; g.lineWidth = 1.5 + R() * 2.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { a += (R() - 0.5) * 1.2; x += Math.cos(a) * 16; y += Math.sin(a) * 16; g.lineTo(x, y); } g.stroke(); g.strokeStyle = 'rgba(255,240,180,.5)'; g.lineWidth = 0.6; g.stroke(); }
+  },
+  lv_torii(g, S, R) {
+    g.fillStyle = '#0a0612'; g.fillRect(0, 0, S, S);
+    const draw = (x, y, s, c) => { g.shadowColor = c; g.shadowBlur = 10; g.strokeStyle = c; g.lineWidth = s * 0.08; g.beginPath(); g.moveTo(x - s * 0.6, y - s * 0.5); g.quadraticCurveTo(x, y - s * 0.62, x + s * 0.6, y - s * 0.5); g.moveTo(x - s * 0.45, y - s * 0.32); g.lineTo(x + s * 0.45, y - s * 0.32); g.moveTo(x - s * 0.33, y - s * 0.5); g.lineTo(x - s * 0.38, y + s * 0.5); g.moveTo(x + s * 0.33, y - s * 0.5); g.lineTo(x + s * 0.38, y + s * 0.5); g.stroke(); g.shadowBlur = 0; };
+    for (let i = 0; i < 5; i++) draw(R() * S, R() * S, 40 + R() * 50, ['#ff2a6a', '#2af0ff', '#ff8a1a'][i % 3]);
+    g.strokeStyle = 'rgba(160,80,255,.25)'; g.lineWidth = 1; for (let y = 0; y < S; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
+  },
+  lv_oni(g, S, R) {
+    const bg = g.createLinearGradient(0, 0, S, S); bg.addColorStop(0, '#5a0408'); bg.addColorStop(1, '#1a0204'); g.fillStyle = bg; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 4; i++) { const x = R() * S, y = R() * S, s = 28 + R() * 14; g.fillStyle = '#c8102e'; g.beginPath(); g.ellipse(x, y, s, s * 1.1, 0, 0, 7); g.fill(); g.fillStyle = '#e4ae39'; g.beginPath(); g.moveTo(x - s * 0.6, y - s * 0.7); g.lineTo(x - s * 0.9, y - s * 1.6); g.lineTo(x - s * 0.3, y - s * 0.9); g.fill(); g.beginPath(); g.moveTo(x + s * 0.6, y - s * 0.7); g.lineTo(x + s * 0.9, y - s * 1.6); g.lineTo(x + s * 0.3, y - s * 0.9); g.fill(); g.fillStyle = '#100'; g.beginPath(); g.ellipse(x - s * 0.35, y - s * 0.15, s * 0.18, s * 0.1, 0.3, 0, 7); g.ellipse(x + s * 0.35, y - s * 0.15, s * 0.18, s * 0.1, -0.3, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - s * 0.4, y + s * 0.4, s * 0.8, s * 0.12); }
+    const sh = g.createLinearGradient(0, 0, 0, S); sh.addColorStop(0, 'rgba(255,255,255,.15)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(0, 0, S, S);
+  },
+  lv_moonlily(g, S, R) {
+    const bg = g.createLinearGradient(0, 0, 0, S); bg.addColorStop(0, '#0a1430'); bg.addColorStop(1, '#1c0c2a'); g.fillStyle = bg; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#f4efd8'; g.beginPath(); g.arc(S * 0.75, S * 0.25, 30, 0, 7); g.fill(); g.fillStyle = 'rgba(244,239,216,.12)'; g.beginPath(); g.arc(S * 0.75, S * 0.25, 52, 0, 7); g.fill();
+    const cols = { petal: '#e8e8f4', petal2: '#ffffff', stamen: 'rgba(210,220,255,.9)', anther: '#c0c8ff', core: '#ff5a6a' };
+    lily(g, S * 0.28, S * 0.62, 60, R, cols); lily(g, S * 0.7, S * 0.78, 40, R, cols);
+  },
+  k_lv_crown(g, S, R) {
+    const gr = g.createLinearGradient(0, 0, S, 0); gr.addColorStop(0, '#1a0004'); gr.addColorStop(0.5, '#8a0a1a'); gr.addColorStop(1, '#e4ae39'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    const cols = { petal: '#ff2a40', petal2: '#ffd24a', stamen: 'rgba(255,230,150,.95)', anther: '#fff4c0', core: '#ffffff' };
+    lily(g, S * 0.35, S * 0.5, 70, R, cols);
+    g.strokeStyle = '#ffd24a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, S * 0.1); g.lineTo(S, S * 0.1); g.stroke();
+  },
   k_sunset(g, S) {
     const gr = g.createLinearGradient(0, 0, S, 0); gr.addColorStop(0, '#ffd23a'); gr.addColorStop(0.45, '#ff5a3a'); gr.addColorStop(0.8, '#c0208a'); gr.addColorStop(1, '#5a20c0');
     g.fillStyle = gr; g.fillRect(0, 0, S, S);
@@ -326,16 +427,26 @@ const ITEM_DEFS = [
   ['glock', 'safety_net'], ['glock', 'ocean_wave'], ['glock', 'crimson_web'],
   ['usp', 'urban_grey'], ['usp', 'cobalt_fade'], ['usp', 'blood_moon'],
   ['deagle', 'carbon_fiber'], ['deagle', 'sakura_pink'], ['deagle', 'gold_leaf'],
+  // v3.0 new guns (MAC-10, MP9, SG 553) and the Tetsudo Case finishes
+  ['mac10', 'signal_green'], ['mac10', 'rail_rust'], ['mac10', 'koi_scale'], ['mac10', 'lantern_glow'],
+  ['mp9', 'urban_grey'], ['mp9', 'night_express'], ['mp9', 'cobalt_fade'], ['mp9', 'steam_dragon'],
+  ['sg553', 'rail_rust'], ['sg553', 'hex_grid'], ['sg553', 'night_express'], ['sg553', 'shinkansen'],
+  ['ak47', 'steam_dragon'], ['m4a1', 'lantern_glow'], ['awp', 'shinkansen'], ['deagle', 'signal_green'], ['usp', 'night_express'], ['glock', 'lantern_glow'],
   ['knife', 'k_damascus'], ['knife', 'k_lilyfang'], ['knife', 'k_obsidian'], ['knife', 'k_sunset'], ['knife', 'k_tigertooth']
 ];
 const ITEMS = ITEM_DEFS.map(([w, f]) => ({ id: w + ':' + f, w, f, rarity: BY_ID[f].rarity, name: BY_ID[f].name }));
 const ITEM_BY_ID = {}; for (const it of ITEMS) ITEM_BY_ID[it.id] = it;
+// v3.0 level-track rewards: exclusive items (never in a case or a bot market listing), still with float and seed
+const LEVEL_DEFS = [[5, 'glock', 'lv_ember'], [10, 'mp9', 'lv_crane'], [15, 'usp', 'lv_ukiyo'], [20, 'mac10', 'lv_kintsugi'], [25, 'sg553', 'lv_torii'], [30, 'deagle', 'lv_oni'], [35, 'ak47', 'lv_moonlily'], [40, 'knife', 'k_lv_crown']];
+const LEVEL_ITEMS = LEVEL_DEFS.map(([lv, w, f]) => ({ id: w + ':' + f, w, f, rarity: 'level', name: BY_ID[f].name, level: lv }));
+for (const it of LEVEL_ITEMS) ITEM_BY_ID[it.id] = it;
 // drop odds per rarity (sum 100): roughly CS-like, with Consumer/Industrial at the bottom and a rare knife on top
 const ODDS = { consumer: 42, industrial: 26, milspec: 18, restricted: 8.6, classified: 3.6, covert: 1.4, gold: 0.4 };
 const CASES = [
   { id: 'lily', name: 'Higanbana Case', price: 250, color: '#c8102e', weapons: null },
   { id: 'kuro', name: 'Kurogane Rifle Case', price: 350, color: '#4a7ab0', weapons: ['ak47', 'm4a1', 'galil', 'famas', 'awp'] },
-  { id: 'side', name: 'Sidearm Case', price: 150, color: '#c89a3a', weapons: ['glock', 'usp', 'deagle', 'mp5', 'pump'] }
+  { id: 'side', name: 'Sidearm Case', price: 150, color: '#c89a3a', weapons: ['glock', 'usp', 'deagle', 'mp5', 'pump'] },
+  { id: 'rail', name: 'Tetsudo Case', price: 300, color: '#2a8a5a', weapons: ['mac10', 'mp9', 'sg553'], isNew: true }
 ];
 function caseItems(c) { return ITEMS.filter((it) => it.w === 'knife' || !c.weapons || c.weapons.indexOf(it.w) >= 0); }
 // roll a case: rarity by ODDS (only rarities the case holds), then a uniform item of that rarity
@@ -356,7 +467,7 @@ const WEAR = [
 function wear(fl) { for (const w of WEAR) if (fl < w.max) return w; return WEAR[4]; }
 // per-finish float range (default 0-1): fades and polished knives only come clean, camo can't be Factory New
 const RANGES = { cobalt_fade: [0, 0.08], k_obsidian: [0, 0.08], k_sunset: [0, 0.08], k_tigertooth: [0, 0.08], carbon_fiber: [0, 0.12], gold_leaf: [0, 0.5],
-  neon_circuit: [0, 0.7], higanbana: [0, 0.65], k_damascus: [0.02, 0.6], k_lilyfang: [0, 0.5], blood_moon: [0, 0.5], ruby_marble: [0, 0.4],
+  neon_circuit: [0, 0.7], rail_rust: [0.2, 1], shinkansen: [0, 0.3], lv_kintsugi: [0, 0.2], k_lv_crown: [0, 0.08], lv_torii: [0, 0.5], lv_ember: [0, 0.5], higanbana: [0, 0.65], k_damascus: [0.02, 0.6], k_lilyfang: [0, 0.5], blood_moon: [0, 0.5], ruby_marble: [0, 0.4],
   desert_camo: [0.06, 0.8], jungle_camo: [0.06, 0.8], urban_grey: [0.06, 0.8], safety_net: [0.06, 0.8], midnight_gal: [0, 0.6] };
 function range(f) { return RANGES[f] || [0, 1]; }
 // CS-like tier odds for the raw float, then squeezed into the finish's range
@@ -454,10 +565,10 @@ function canvas(key, size) {
 const swatchCache = {};
 function swatch(key) { if (swatchCache[key]) return swatchCache[key]; const c = canvas(key, 128); swatchCache[key] = c ? c.toDataURL('image/png') : ''; return swatchCache[key]; }
 function get(id) { return BY_ID[parseKey(id).f] || null; }
-function forWeapon(wid) { return LIST.filter((s) => (wid === 'knife') === !!s.knife).sort((a, b) => RARITY[a.rarity].order - RARITY[b.rarity].order); }
+function forWeapon(wid, withLevel) { return LIST.filter((s) => (wid === 'knife') === !!s.knife && (withLevel || s.rarity !== 'level')).sort((a, b) => RARITY[a.rarity].order - RARITY[b.rarity].order); }
 // ---- market price (fake credits): rarity base x finish x weapon x wear x float x pattern x daily drift
-const BASE = { consumer: 8, industrial: 20, milspec: 60, restricted: 170, classified: 420, covert: 1050, gold: 2600 };
-const WMULT = { ak47: 1.25, awp: 1.3, m4a1: 1.15, deagle: 1.05, usp: 0.9, glock: 0.85, mp5: 0.85, pump: 0.8, galil: 0.9, famas: 0.9, knife: 1 };
+const BASE = { consumer: 8, industrial: 20, milspec: 60, restricted: 170, classified: 420, covert: 1050, gold: 2600, level: 520 };
+const WMULT = { mac10: 0.8, mp9: 0.82, sg553: 1.0, ak47: 1.25, awp: 1.3, m4a1: 1.15, deagle: 1.05, usp: 0.9, glock: 0.85, mp5: 0.85, pump: 0.8, galil: 0.9, famas: 0.9, knife: 1 };
 const WEARM = { FN: 1.55, MW: 1.2, FT: 1.0, WW: 0.82, BS: 0.68 };
 function dayIndex(t) { const d = t ? new Date(t) : new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
 function drift(itemId, day) {
@@ -480,6 +591,6 @@ function price(it, day) {
 }
 function history(it, days, day) { day = day == null ? dayIndex() : day; const out = []; for (let d = day - (days || 14) + 1; d <= day; d++) out.push(price(it, d)); return out; }
 
-window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch, ITEMS, item: (id) => ITEM_BY_ID[id] || null, CASES, caseItems, openCase, caseOdds, ODDS,
+window.HGBSkins = { RARITY, LIST, get, forWeapon, canvas, swatch, ITEMS, LEVEL_ITEMS, item: (id) => ITEM_BY_ID[id] || null, CASES, caseItems, openCase, caseOdds, ODDS,
   WEAR, wear, range, rollFloat, rollSeed, roll, pattern, parseKey, keyOf, price, history, dayIndex };
 })();

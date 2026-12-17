@@ -782,6 +782,22 @@ function init(ctx) {
       v.set(x * S + S / 2 + dx * (S / 2 + 0.14), 2.5, z * S + S / 2 + dz * (S / 2 + 0.14)); di.setMatrixAt(i, m4.compose(v, q, sc));
     });
     fi.instanceMatrix.needsUpdate = true; di.instanceMatrix.needsUpdate = true; dressing.add(fi, di);
+    // v3.0: stone sill and lintel on each window, and a drainpipe + wall lamp on every third one
+    const sg = new THREE.BoxGeometry(1.8, 0.12, 0.38), lg = new THREE.BoxGeometry(1.75, 0.18, 0.3), pg2 = new THREE.CylinderGeometry(0.07, 0.07, 6.2, 8), lampG = new THREE.BoxGeometry(0.22, 0.3, 0.22);
+    const extra = winCells.filter((c, i) => i % 3 === 0);
+    const si = new THREE.InstancedMesh(sg, matTrim, winCells.length * 2), pi = new THREE.InstancedMesh(pg2, new THREE.MeshStandardMaterial({ color: 0x5a5e62, metalness: 0.6, roughness: 0.5 }), extra.length);
+    const li = new THREE.InstancedMesh(lampG, new THREE.MeshStandardMaterial({ color: 0x2a2622, emissive: 0xffc070, emissiveIntensity: 0.9 }), extra.length);
+    winCells.forEach(([x, z, dx, dz], i) => {
+      e.set(0, Math.atan2(dx, dz), 0); q.setFromEuler(e);
+      v.set(x * S + S / 2 + dx * (S / 2 + 0.17), 1.55, z * S + S / 2 + dz * (S / 2 + 0.17)); si.setMatrixAt(i * 2, m4.compose(v, q, sc));
+      v.y = 3.5; si.setMatrixAt(i * 2 + 1, m4.compose(v, q, sc));
+    });
+    extra.forEach(([x, z, dx, dz], i) => {
+      e.set(0, Math.atan2(dx, dz), 0); q.setFromEuler(e); const px = -dz, pz = dx; // along the wall
+      v.set(x * S + S / 2 + dx * (S / 2 + 0.1) + px * 1.15, 3.1, z * S + S / 2 + dz * (S / 2 + 0.1) + pz * 1.15); pi.setMatrixAt(i, m4.compose(v, q, sc));
+      v.set(x * S + S / 2 + dx * (S / 2 + 0.13) - px * 1.1, 3.9, z * S + S / 2 + dz * (S / 2 + 0.13) - pz * 1.1); li.setMatrixAt(i, m4.compose(v, q, sc));
+    });
+    si.instanceMatrix.needsUpdate = true; pi.instanceMatrix.needsUpdate = true; li.instanceMatrix.needsUpdate = true; dressing.add(si, pi, li);
   }
   // archways spanning real chokepoint openings (a line between two wall edges), pillars half-buried in the walls
   const matTorii = new THREE.MeshLambertMaterial({ color: 0xd0141e }), matToriiTop = new THREE.MeshLambertMaterial({ color: 0x1a1210 });
@@ -1021,12 +1037,15 @@ function init(ctx) {
   const GUNC = {
     ak47: [0x2c2b2d, 0x8b4f22, true], galil: [0x34342f, 0x7d7152], m4a1: [0x2a2b2e, 0x2f3034], famas: [0x3b3e3c, 0x2e302f],
     mp5: [0x2b2c30, 0x232427], pump: [0x2a2a2c, 0x6e4421, true], awp: [0x4d5a3c, 0x4d5a3c], glock: [0x2b2c2e, 0x232325], usp: [0x2e2f31, 0x262628],
-    deagle: [0x9a9892, 0x2a2a2a], knife: [0xb9bbbe, 0x2a2622], he: [0x3c5230, 0x3c5230]
+    deagle: [0x9a9892, 0x2a2a2a], knife: [0xb9bbbe, 0x2a2622], he: [0x3c5230, 0x3c5230],
+    mac10: [0x2a2b2d, 0x1e1f21], mp9: [0x2c2d30, 0x1c1d1f], sg553: [0x3e3c35, 0x2c2c2a]
   };
   const geoCache = {};
   function gunGeo(id) {
     if (geoCache[id]) return geoCache[id];
-    const parts = { body: [], furn: [], dark: [], metal: [], lens: [] };
+    // v3.0: 'mag', 'bolt' and 'pump' are separate meshes so reloads show the magazine coming out and the AWP bolt / pump moving
+    const parts = { body: [], furn: [], dark: [], metal: [], lens: [], mag: [], bolt: [], pump: [] };
+    const matOf = { mag: 'dark', bolt: 'metal', pump: 'furn' };
     const A = (role, geo, x, y, z, r, s) => parts[role].push({ geo: xf(geo, [x || 0, y || 0, z || 0], r, s) });
     let mz = -0.6, mzY = 0.01, grip = [0, -0.075, 0.05], fore = [-0.004, -0.045, -0.36];
     if (id === 'ak47') {
@@ -1039,7 +1058,7 @@ function init(ctx) {
       A('dark', cylZ(0.011, 0.011, 0.22, 12), 0, 0.008, -0.56); A('dark', cylZ(0.016, 0.016, 0.045, 12), 0, 0.008, -0.665);
       A('dark', rbox(0.02, 0.02, 0.03, 0.006), 0, 0.028, -0.62); A('dark', rbox(0.006, 0.03, 0.006, 0.002), 0, 0.048, -0.625);
       A('dark', rbox(0.03, 0.014, 0.04, 0.004), 0, 0.045, -0.26);
-      A('body', prof([[0.03, -0.03], [0.095, -0.03], ['q', 0.105, -0.12, 0.165, -0.205], [0.118, -0.222], ['q', 0.05, -0.135, 0.03, -0.03]], 0.03));
+      A('mag', prof([[0.03, -0.03], [0.095, -0.03], ['q', 0.105, -0.12, 0.165, -0.205], [0.118, -0.222], ['q', 0.05, -0.135, 0.03, -0.03]], 0.03)); matOf.mag = 'body';
       A('dark', tguard(-0.035, 0.01)); A('dark', rbox(0.006, 0.02, 0.008, 0.002), 0, -0.042, 0.012);
       // v2.0 detail: cleaning rod, front-sight ears, rear sight leaf, receiver rivets, dust-cover rib, selector lever
       A('dark', cylZ(0.003, 0.003, 0.36, 6), 0, -0.012, -0.55); A('dark', rbox(0.004, 0.026, 0.01, 0.001), 0.009, 0.05, -0.625); A('dark', rbox(0.004, 0.026, 0.01, 0.001), -0.009, 0.05, -0.625);
@@ -1056,8 +1075,8 @@ function init(ctx) {
       for (let i = 0; i < 6; i++) { A('dark', rbox(0.058, 0.008, 0.016, 0.002), 0, 0.012, -0.31 - i * 0.032); A('dark', rbox(0.058, 0.008, 0.016, 0.002), 0, -0.022, -0.31 - i * 0.032); }
       A('dark', cylZ(0.011, 0.011, 0.2, 12), 0, 0.008, -0.57); A('dark', cylZ(0.017, 0.015, 0.06, 12), 0, 0.008, -0.69);
       A('dark', rbox(0.022, 0.07, 0.022, 0.006), 0, 0.04, -0.6); A('dark', rbox(0.006, 0.03, 0.006, 0.002), 0, 0.085, -0.6); // front sight tower
-      A('furn', prof([[0.03, -0.03], [0.1, -0.03], ['q', 0.108, -0.12, 0.125, -0.215], [0.07, -0.222], ['q', 0.048, -0.13, 0.03, -0.03]], 0.03)); // straight mag
-      A('dark', rbox(0.034, 0.012, 0.06, 0.003), 0, -0.222, -0.098);
+      A('mag', prof([[0.03, -0.03], [0.1, -0.03], ['q', 0.108, -0.12, 0.125, -0.215], [0.07, -0.222], ['q', 0.048, -0.13, 0.03, -0.03]], 0.03)); matOf.mag = 'furn'; // straight mag
+      A('mag', rbox(0.034, 0.012, 0.06, 0.003), 0, -0.222, -0.098);
       A('dark', prof([[-0.03, -0.03], [-0.07, -0.03], [-0.1, -0.135], [-0.062, -0.142]], 0.034));
       A('dark', tguard(-0.035, 0.01));
       // skeleton stock: two tubes, a brace and a rubber butt pad
@@ -1079,7 +1098,7 @@ function init(ctx) {
       A('dark', cylZ(0.004, 0.004, 0.22, 6), 0.022, -0.03, -0.4, [0.08, 0, 0]); A('dark', cylZ(0.004, 0.004, 0.22, 6), -0.022, -0.03, -0.4, [0.08, 0, 0]); // folded bipod
       A('dark', prof([[0.1, -0.045], [0.05, -0.045], [0.022, -0.14], [0.062, -0.146]], 0.032)); // pistol grip
       A('dark', prof([[0.02, -0.045], [0.18, -0.045], [0.18, -0.06], [0.07, -0.08], [0.02, -0.065]], 0.04)); // full-length trigger guard
-      A('dark', prof([[-0.08, -0.045], [-0.15, -0.045], [-0.155, -0.15], [-0.085, -0.15]], 0.026)); // 25 rd mag behind the grip
+      A('mag', prof([[-0.08, -0.045], [-0.15, -0.045], [-0.155, -0.15], [-0.085, -0.15]], 0.026)); // 25 rd mag behind the grip
       A('metal', rbox(0.012, 0.012, 0.03, 0.003), 0, 0.07, -0.08); // charging handle under the carry handle
       A('dark', rbox(0.003, 0.03, 0.08, 0.001), 0.026, 0.0, 0.12); // ejection port
       mz = -0.66; mzY = 0.0; grip = [0, -0.085, -0.05]; fore = [-0.004, -0.045, -0.3];
@@ -1092,7 +1111,7 @@ function init(ctx) {
       A('furn', cylZ(0.028, 0.028, 0.2, 14), 0, 0.005, -0.38); A('dark', cylZ(0.031, 0.031, 0.015, 14), 0, 0.005, -0.285);
       A('dark', cylZ(0.009, 0.009, 0.2, 10), 0, 0.005, -0.575); A('dark', cylZ(0.012, 0.013, 0.045, 10), 0, 0.005, -0.69);
       A('dark', prof([[0.48, 0.028], [0.51, 0.028], [0.502, 0.085], [0.49, 0.085]], 0.012));
-      A('body', prof([[0.03, -0.055], [0.085, -0.055], ['q', 0.09, -0.13, 0.11, -0.2], [0.07, -0.205], ['q', 0.045, -0.13, 0.03, -0.055]], 0.026));
+      A('mag', prof([[0.03, -0.055], [0.085, -0.055], ['q', 0.09, -0.13, 0.11, -0.2], [0.07, -0.205], ['q', 0.045, -0.13, 0.03, -0.055]], 0.026)); matOf.mag = 'body';
       A('dark', prof([[-0.035, -0.05], [-0.07, -0.05], [-0.095, -0.145], [-0.06, -0.15]], 0.03));
       A('dark', tguard(-0.056, 0.0));
       // v2.0 detail: handguard vent rings, flash-hider prongs, charging handle, forward assist, ejection port
@@ -1105,7 +1124,7 @@ function init(ctx) {
       A('dark', rbox(0.016, 0.014, 0.22, 0.003), 0, 0.04, -0.1); A('dark', cylX(0.012, 0.02, 10), 0, 0.05, 0.02);
       A('furn', rbox(0.05, 0.052, 0.13, 0.022), 0, -0.012, -0.31);
       A('dark', cylZ(0.01, 0.01, 0.08, 10), 0, 0.008, -0.41); A('dark', new THREE.TorusGeometry(0.016, 0.004, 6, 14), 0, 0.034, -0.37);
-      A('body', prof([[0.04, -0.034], [0.075, -0.034], ['q', 0.09, -0.12, 0.13, -0.2], [0.105, -0.21], ['q', 0.055, -0.12, 0.04, -0.034]], 0.022));
+      A('mag', prof([[0.04, -0.034], [0.075, -0.034], ['q', 0.09, -0.12, 0.13, -0.2], [0.105, -0.21], ['q', 0.055, -0.12, 0.04, -0.034]], 0.022)); matOf.mag = 'body';
       A('dark', prof([[-0.03, -0.034], [-0.065, -0.034], [-0.09, -0.13], [-0.055, -0.135]], 0.03));
       A('dark', cylZ(0.006, 0.006, 0.2, 8), 0.018, 0.0, 0.15); A('dark', cylZ(0.006, 0.006, 0.2, 8), -0.018, 0.0, 0.15);
       A('dark', rbox(0.05, 0.09, 0.02, 0.01), 0, -0.02, 0.255); A('dark', tguard(-0.034, 0.005));
@@ -1114,7 +1133,7 @@ function init(ctx) {
       A('body', rbox(0.05, 0.07, 0.22, 0.012), 0, 0, -0.05);
       A('dark', cylZ(0.016, 0.016, 0.52, 14), 0, 0.016, -0.42); A('metal', new THREE.SphereGeometry(0.005, 6, 4), 0, 0.034, -0.675);
       A('dark', cylZ(0.014, 0.014, 0.4, 12), 0, -0.022, -0.36);
-      A('furn', rbox(0.052, 0.046, 0.15, 0.02), 0, -0.024, -0.33);
+      A('pump', rbox(0.052, 0.046, 0.15, 0.02), 0, -0.024, -0.33);
       A('furn', prof([[-0.05, 0.03], [-0.06, -0.035], [-0.1, -0.13], [-0.135, -0.125], [-0.15, -0.06], [-0.33, -0.07], [-0.352, -0.078], [-0.352, 0.012], [-0.32, 0.022]], 0.04));
       A('dark', tguard(-0.035, 0.02));
       mz = -0.69; mzY = 0.016; grip = [0, -0.075, 0.09]; fore = [-0.004, -0.05, -0.33];
@@ -1127,9 +1146,47 @@ function init(ctx) {
       A('dark', new THREE.CylinderGeometry(0.012, 0.012, 0.03, 10), 0, 0.112, -0.1); A('dark', cylX(0.011, 0.06, 10), 0, 0.085, -0.1);
       A('lens', xf(new THREE.CircleGeometry(0.028, 18), null, [0, Math.PI, 0]), 0, 0.085, -0.261); A('lens', new THREE.CircleGeometry(0.024, 18), 0, 0.085, 0.046);
       A('dark', rbox(0.02, 0.03, 0.02, 0.004), 0, 0.052, -0.18); A('dark', rbox(0.02, 0.03, 0.02, 0.004), 0, 0.052, -0.02);
-      A('metal', cylX(0.006, 0.05, 8), 0.04, 0.02, 0.0); A('metal', new THREE.SphereGeometry(0.012, 10, 8), 0.066, 0.02, 0.0);
-      A('dark', rbox(0.034, 0.04, 0.07, 0.006), 0, -0.045, -0.08); A('dark', tguard(-0.04, 0.03));
+      A('bolt', cylX(0.006, 0.05, 8), 0.04, 0.02, 0.0); A('bolt', new THREE.SphereGeometry(0.012, 10, 8), 0.066, 0.02, 0.0); A('bolt', cylZ(0.012, 0.012, 0.05, 10), 0, 0.02, 0.02);
+      A('mag', rbox(0.034, 0.04, 0.07, 0.006), 0, -0.045, -0.08); A('dark', tguard(-0.04, 0.03));
       mz = -0.9; mzY = 0.012; grip = [0, -0.08, 0.08]; fore = [-0.004, -0.05, -0.36];
+    } else if (id === 'mac10') {
+      // v3.0 MAC-10: boxy stamped receiver, stubby threaded barrel, magazine through the grip, folded wire stock, sling loop
+      A('body', rbox(0.05, 0.075, 0.24, 0.006), 0, 0, -0.07);
+      A('dark', rbox(0.03, 0.01, 0.2, 0.002), 0, 0.042, -0.07); A('metal', new THREE.SphereGeometry(0.009, 8, 6), 0, 0.05, -0.03);
+      A('dark', cylZ(0.011, 0.011, 0.06, 10), 0, 0.012, -0.215); A('dark', cylZ(0.016, 0.016, 0.03, 12), 0, 0.012, -0.255);
+      A('furn', prof([[0.0, -0.035], [-0.045, -0.035], [-0.052, -0.15], [-0.006, -0.152]], 0.036));
+      A('mag', rbox(0.028, 0.12, 0.034, 0.004), 0, -0.19, 0.022); A('mag', rbox(0.034, 0.012, 0.04, 0.003), 0, -0.25, 0.022);
+      A('dark', tguard(-0.04, -0.006)); A('dark', new THREE.TorusGeometry(0.018, 0.0035, 6, 12), 0, -0.05, -0.17, [0, Math.PI / 2, 0]);
+      A('dark', cylZ(0.004, 0.004, 0.22, 6), 0.03, 0.012, -0.02); A('dark', cylZ(0.004, 0.004, 0.22, 6), 0.03, -0.028, -0.02); A('dark', rbox(0.006, 0.05, 0.012, 0.002), 0.03, -0.008, 0.09);
+      A('dark', rbox(0.003, 0.03, 0.06, 0.001), 0.026, 0.008, -0.1); // ejection port
+      mz = -0.275; mzY = 0.012; grip = [0, -0.078, 0.02]; fore = [-0.004, -0.055, -0.165];
+    } else if (id === 'mp9') {
+      // v3.0 MP9: polymer receiver with a long top rail, vertical foregrip, mag through the grip, folding stock extended
+      A('body', rbox(0.044, 0.062, 0.28, 0.012), 0, 0.005, -0.09);
+      A('dark', rbox(0.02, 0.012, 0.25, 0.002), 0, 0.042, -0.09); for (let i = 0; i < 10; i++) A('dark', rbox(0.024, 0.005, 0.008, 0.001), 0, 0.05, -0.2 + i * 0.024);
+      A('dark', cylZ(0.01, 0.01, 0.07, 10), 0, 0.01, -0.265); A('dark', cylZ(0.014, 0.014, 0.03, 10), 0, 0.01, -0.31);
+      A('furn', prof([[0.012, -0.025], [-0.035, -0.025], [-0.05, -0.14], [-0.004, -0.142]], 0.032));
+      A('mag', rbox(0.026, 0.12, 0.033, 0.004), 0, -0.19, 0.0); A('mag', rbox(0.032, 0.012, 0.04, 0.003), 0, -0.25, 0.0);
+      A('furn', prof([[0.175, -0.026], [0.135, -0.026], [0.128, -0.125], [0.168, -0.127]], 0.03)); // vertical foregrip
+      A('dark', tguard(-0.03, -0.01));
+      A('dark', cylZ(0.005, 0.005, 0.13, 8), 0.026, 0.012, 0.05); A('dark', cylZ(0.005, 0.005, 0.13, 8), 0.026, -0.025, 0.05); A('dark', rbox(0.008, 0.06, 0.016, 0.003), 0.026, -0.006, 0.115); // stock folded along the right side
+      A('metal', rbox(0.024, 0.01, 0.02, 0.002), 0, 0.044, 0.04); // charging handle at the back
+      mz = -0.33; mzY = 0.01; grip = [0, -0.07, 0.02]; fore = [-0.004, -0.09, -0.15];
+    } else if (id === 'sg553') {
+      // v3.0 SG 553: scoped rifle, long ventilated handguard with a gas tube, curved mag, skeleton side-folding stock
+      A('body', rbox(0.048, 0.065, 0.3, 0.01), 0, 0.005, -0.1);
+      A('furn', rbox(0.054, 0.056, 0.24, 0.016), 0, -0.004, -0.37);
+      for (let i = 0; i < 5; i++) A('dark', rbox(0.056, 0.008, 0.02, 0.002), 0, 0.012, -0.29 - i * 0.04);
+      A('dark', cylZ(0.006, 0.006, 0.25, 8), 0, 0.036, -0.38);
+      A('dark', cylZ(0.01, 0.01, 0.2, 10), 0, 0.008, -0.58); A('dark', cylZ(0.015, 0.015, 0.05, 12), 0, 0.008, -0.69);
+      A('dark', cylZ(0.019, 0.019, 0.16, 14), 0, 0.085, -0.1); A('dark', cylZ(0.026, 0.02, 0.04, 14), 0, 0.085, -0.2); A('dark', cylZ(0.02, 0.024, 0.035, 14), 0, 0.085, 0.0);
+      A('dark', rbox(0.02, 0.03, 0.02, 0.004), 0, 0.055, -0.15); A('dark', rbox(0.02, 0.03, 0.02, 0.004), 0, 0.055, -0.04);
+      A('lens', xf(new THREE.CircleGeometry(0.022, 16), null, [0, Math.PI, 0]), 0, 0.085, -0.221); A('lens', new THREE.CircleGeometry(0.018, 16), 0, 0.085, 0.018);
+      A('mag', prof([[0.03, -0.03], [0.09, -0.03], ['q', 0.1, -0.12, 0.15, -0.2], [0.105, -0.215], ['q', 0.05, -0.13, 0.03, -0.03]], 0.03)); matOf.mag = 'furn';
+      A('dark', prof([[-0.03, -0.03], [-0.065, -0.03], [-0.095, -0.135], [-0.06, -0.14]], 0.032)); A('dark', tguard(-0.035, 0.01));
+      A('body', prof([[-0.05, 0.03], [-0.3, 0.025], [-0.32, -0.09], [-0.29, -0.1], [-0.22, -0.03], [-0.05, -0.02]], 0.04, [[-0.2, -0.01, 0.05, 0.016]]));
+      A('metal', rbox(0.008, 0.014, 0.03, 0.002), 0.028, 0.02, -0.2);
+      mz = -0.72; mzY = 0.008; grip = [0, -0.075, 0.05]; fore = [-0.004, -0.045, -0.37];
     } else if (id === 'glock' || id === 'usp' || id === 'deagle') {
       const dg = id === 'deagle', sw = dg ? 0.04 : 0.033, sh = dg ? 0.042 : 0.035, sl = dg ? 0.25 : id === 'usp' ? 0.2 : 0.19;
       A('body', rbox(sw, sh, sl, 0.006), 0, dg ? 0.016 : 0.012, -sl / 2 + 0.012);
@@ -1142,7 +1199,7 @@ function init(ctx) {
       if (id === 'usp') A('dark', cylZ(0.019, 0.019, 0.15, 16), 0, 0.012, -0.27);
       // v2.0 detail: slide serrations, ejection port, mag base
       for (let i = 0; i < 5; i++) A('dark', rbox(sw + 0.002, sh * 0.6, 0.003, 0.0005), 0, (dg ? 0.016 : 0.012), -0.012 - i * 0.008);
-      A('dark', rbox(0.003, sh * 0.5, 0.04, 0.001), sw / 2, (dg ? 0.022 : 0.018), -sl * 0.35); A('dark', rbox(0.03, 0.01, 0.045, 0.003), 0, -0.133, -0.03);
+      A('dark', rbox(0.003, sh * 0.5, 0.04, 0.001), sw / 2, (dg ? 0.022 : 0.018), -sl * 0.35); A('mag', rbox(0.03, 0.01, 0.045, 0.003), 0, -0.133, -0.03); A('mag', rbox(0.02, 0.1, 0.03, 0.003), 0, -0.085, -0.028, [0.2, 0, 0]);
       mz = id === 'usp' ? -0.36 : dg ? -0.25 : -0.2; mzY = dg ? 0.016 : 0.012; grip = [0, -0.075, 0.01]; fore = [-0.025, -0.085, 0.012];
     } else if (id === 'knife') {
       A('furn', cylZ(0.016, 0.014, 0.11, 14), 0, -0.005, 0.02, null, [0.8, 1, 1]);
@@ -1157,9 +1214,30 @@ function init(ctx) {
       A('metal', new THREE.TorusGeometry(0.014, 0.003, 6, 12), -0.02, 0.085, -0.06, [0, Math.PI / 2, 0]);
       mz = -0.1; mzY = 0; grip = [0, -0.03, 0.0]; fore = null;
     }
+    // v3.0 extra detail on the older guns
+    if (id === 'ak47') {
+      A('mag', rbox(0.034, 0.006, 0.05, 0.002), 0, -0.085, -0.075, [0.35, 0, 0]); A('mag', rbox(0.034, 0.006, 0.05, 0.002), 0, -0.15, -0.115, [0.6, 0, 0]); // mag ribs
+      A('dark', cylZ(0.009, 0.009, 0.2, 8), 0, 0.05, -0.43); // gas tube
+      A('metal', new THREE.TorusGeometry(0.012, 0.0025, 5, 10), 0, -0.07, 0.28, [0, Math.PI / 2, 0]); // sling swivel
+    } else if (id === 'm4a1') {
+      for (let i = 0; i < 12; i++) A('dark', rbox(0.026, 0.005, 0.008, 0.001), 0, 0.053, -0.25 + i * 0.022); // rail slots
+      A('dark', rbox(0.016, 0.04, 0.016, 0.003), 0, 0.03, -0.62); // front sight post
+    } else if (id === 'mp5') {
+      A('dark', cylX(0.014, 0.03, 10), 0, 0.06, 0.06); // rear drum sight
+      for (let i = 0; i < 4; i++) A('dark', rbox(0.054, 0.006, 0.012, 0.001), 0, -0.012, -0.27 - i * 0.025); // handguard grooves
+    } else if (id === 'pump') {
+      for (let i = 0; i < 4; i++) A('metal', cylZ(0.009, 0.009, 0.05, 8), 0.03, 0.0 - (i % 2) * 0.018, -0.02 - Math.floor(i / 2) * 0.03); // side shell holder
+      A('dark', rbox(0.006, 0.03, 0.09, 0.002), 0.027, -0.008, -0.035);
+    } else if (id === 'awp') {
+      A('body', rbox(0.045, 0.03, 0.12, 0.01), 0, 0.045, 0.2); // cheek rest
+      for (let i = 0; i < 3; i++) A('dark', rbox(0.04, 0.004, 0.008, 0.001), 0, 0.012, -0.85 - i * 0.015); // muzzle brake slots
+    } else if (id === 'glock' || id === 'usp' || id === 'deagle') {
+      A('dark', rbox(0.02, 0.008, 0.05, 0.002), 0, -0.024, -0.1); // accessory rail
+      if (id !== 'glock') A('metal', rbox(0.01, 0.018, 0.012, 0.002), 0, id === 'deagle' ? 0.04 : 0.032, 0.016, [0.4, 0, 0]); // hammer
+    }
     const roles = {};
     for (const k in parts) if (parts[k].length) roles[k] = projUV(merge(parts[k], false), 3.2);
-    geoCache[id] = { roles, mz, mzY, grip, fore };
+    geoCache[id] = { roles, mz, mzY, grip, fore, matOf };
     return geoCache[id];
   }
   const skinTexCache = {};
@@ -1191,7 +1269,7 @@ function init(ctx) {
   // build a weapon group (one mesh per material role)
   function gunGroup(id, skinId, matFn) {
     const G3 = gunGeo(id), g = new THREE.Group();
-    for (const role in G3.roles) { const m = new THREE.Mesh(G3.roles[role], (matFn || gunMat)(id, role, skinId)); m.castShadow = true; g.add(m); }
+    for (const role in G3.roles) { const m = new THREE.Mesh(G3.roles[role], (matFn || gunMat)(id, G3.matOf[role] || role, skinId)); m.castShadow = true; m.userData.role = role; g.add(m); }
     return g;
   }
   function randomSkinFor(id) { // bots roll a finish with a float and seed from a small set (keeps the texture cache bounded)
@@ -1207,9 +1285,9 @@ function init(ctx) {
   const SKINC = 0xc99872, SKIN2 = 0xb98762;
   const TEAMC = {
     T:  { band: 0xd01426, shirt: 0xe8dcc4, pants: 0xd8ccb0, vest: 0x7a6a48, plate: 0x6f6040, pouch: 0x665838, strap: 0x5a4c30, pack: 0x5d5034, mask: 0x2a2724, cap: 0x6a5c3a,
-      boots: 0x6a5236, sole: 0x2a221a, glove: 0x3e3226, belt: 0x4a3e28, pad: 0x4a4232, holster: 0x2a2622, camo: ['#b9a57c', '#8a7550', '#d8c8a0', '#5e4c32', '#a89068'] },
+      boots: 0x6a5236, sole: 0x2a221a, glove: 0x3e3226, belt: 0x4a3e28, pad: 0x4a4232, knee: 0x8a7e62, holster: 0x2a2622, camo: ['#b9a57c', '#8a7550', '#d8c8a0', '#5e4c32', '#a89068'] },
     CT: { band: 0x2f86e8, shirt: 0xd8dde6, pants: 0xc8ced8, vest: 0x2c3446, plate: 0x283040, pouch: 0x262e3e, strap: 0x1e2430, pack: 0x262e3e, helmet: 0x3a4558, visor: 0x14181e,
-      boots: 0x1c1d20, sole: 0x111214, glove: 0x1c1e22, belt: 0x1e2228, pad: 0x1c2028, holster: 0x15171a, camo: ['#56627a', '#3a445a', '#7a8496', '#262c3a', '#68728a'] }
+      boots: 0x1c1d20, sole: 0x111214, glove: 0x1c1e22, belt: 0x1e2228, pad: 0x1c2028, knee: 0x4a5468, holster: 0x15171a, camo: ['#56627a', '#3a445a', '#7a8496', '#262c3a', '#68728a'] }
   };
   const ARM_L1 = 0.3, ARM_L2 = 0.3;
   // tileable camo + a fabric weave bump, painted once per team
@@ -1392,7 +1470,10 @@ function init(ctx) {
     ]);
     thigh.dispose();
     const shin = mergeBody([
-      P(sph(0.056, 12, 9), C.pad, MP.hard, [0, -0.02, -0.06], null, [1.1, 1.2, 0.42]), // knee pad
+      // v3.0 knee pad: lighter shell, flatter cup shaped to the knee, with a rim and two straps
+      P(sph(0.058, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), C.knee, MP.hard, [0, -0.02, -0.052], [-Math.PI / 2, 0, 0], [1.05, 0.34, 1.18]),
+      P(new THREE.TorusGeometry(0.052, 0.006, 5, 16), C.pad, MP.nylon, [0, -0.02, -0.05], [0, 0, 0], [1.02, 1.15, 1]),
+      P(rb(0.12, 0.016, 0.03, 0.006), C.strap, MP.nylon, [0, 0.03, -0.01]),
       P(rb(0.1, 0.02, 0.04, 0.008), C.strap, MP.nylon, [0, -0.07, -0.02]),
       P(loft([[0.02, 0.066, 0.068, 0.0], [-0.08, 0.064, 0.072, 0.008], [-0.18, 0.058, 0.064, 0.006], [-0.24, 0.056, 0.06, 0.0], [-0.27, 0.06, 0.064, 0.0]], 14), C.pants, MP.camo),
       P(loft([[-0.25, 0.054, 0.058, 0.0], [-0.33, 0.056, 0.062, 0.0], [-0.38, 0.055, 0.062, -0.004]], 14), C.boots, MP.leather), // boot shaft
@@ -1470,71 +1551,149 @@ function init(ctx) {
     return out.set(u.gun.position.x + p[0], u.gun.position.y + p[1] * c - p[2] * sn, u.gun.position.z + p[1] * sn + p[2] * c);
   }
   function removeBot(mesh) { scene.remove(mesh); }
-  function resetBot(mesh) { const u = mesh.userData; u.gunId = null; u.dead = false; u.fall = 0; u.skins = {}; if (u.gunMesh) { u.gun.remove(u.gunMesh); u.gunMesh = null; } mesh.rotation.set(0, 0, 0); mesh.position.y = 0; mesh.visible = true; u.hips.position.y = 0.86; u.spine.rotation.set(0, 0, 0); u.gun.visible = true; }
-  function killBot(mesh, rel) { const u = mesh.userData; u.dead = true; u.fall = 0; u.deadRoll = rel; u.deadFwd = Math.cos(rel) >= 0 ? 1 : -1; }
-  const _hand = new THREE.Vector3();
+  function resetBot(mesh) { const u = mesh.userData; u.gunId = null; u.dead = false; u.fall = 0; u.skins = Object.assign({}, u.fixedSkins || {}); if (u.gunMesh) { u.gun.remove(u.gunMesh); u.gunMesh = null; } mesh.rotation.set(0, 0, 0); mesh.position.y = 0; mesh.visible = true; u.hips.position.y = 0.86; u.spine.rotation.set(0, 0, 0); u.gun.visible = true; u.kick = 0; u.landT = 0; u.switchT = 0; for (const l of u.legs) l.hp.rotation.set(0, 0, 0); }
+  // v3.0: a human player's model carries their equipped skins (multiplayer); bots keep rolling their own
+  function setBotSkins(mesh, map) { const u = mesh.userData; u.fixedSkins = Object.assign({}, map || {}); u.skins = Object.assign({}, u.fixedSkins); if (u.gunMesh) { u.gun.remove(u.gunMesh); u.gunMesh = null; } u.gunId = null; }
+  // v3.0 death styles: 0 fall back/forward from the hit, 1 spin and drop sideways, 2 knees then face down, 3 headshot: limp straight down
+  // free(dx, dz): game.js says whether the body has room to fall that way (world direction), so bodies don't fold into walls
+  function killBot(mesh, rel, head, free) {
+    const u = mesh.userData; u.dead = true; u.fall = 0; u.deadRoll = rel; u.deadFwd = Math.cos(rel) >= 0 ? 1 : -1; u.deathType = head ? 3 : Math.floor(Math.random() * 3); u.deadSide = Math.random() < 0.5 ? -1 : 1;
+    if (!free) return;
+    const yaw = mesh.rotation.y, wd = (lx, lz) => [lx * Math.cos(yaw) + lz * Math.sin(yaw), -lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+    // local fall direction of each style: rx < 0 tips the body toward -z (forward), rz > 0 toward -x
+    const dirOf = (ty, fwd, side) => ty === 1 ? wd(-side, 0) : ty === 2 ? wd(0, 1) : wd(0, ty === 0 && fwd > 0 ? -1 : fwd > 0 ? -1 : 1);
+    const tries = [[u.deathType, u.deadFwd, u.deadSide], [u.deathType, -u.deadFwd, u.deadSide], [1, u.deadFwd, u.deadSide], [1, u.deadFwd, -u.deadSide], [2, 1, 1], [0, 1, 1], [0, -1, 1]];
+    for (const [ty, f, sd] of tries) { const d = dirOf(ty, f, sd); if (free(d[0], d[1])) { u.deathType = ty; u.deadFwd = f; u.deadSide = sd; return; } }
+    u.deathType = 4; // no room anywhere: crumple down where they stand
+  }
+  // v3.0: body recoil when an actor fires (called by game.js for bots and other players)
+  function actorFire(mesh, wid) { if (!mesh) return; const u = mesh.userData; u.kick = Math.min(1.4, (u.kick || 0) + (wid === 'awp' || wid === 'pump' || wid === 'deagle' ? 1.2 : wid === 'knife' ? 1 : 0.55)); if (wid === 'knife') u.slashT = 0.35; }
+  const _hand = new THREE.Vector3(), _pouch = new THREE.Vector3(), _well = new THREE.Vector3(), _fore = new THREE.Vector3();
+  const sm = (x) => x * x * (3 - 2 * x), cl = (x) => Math.max(0, Math.min(1, x));
+  function deathPose(mesh, a, dt, u) {
+    u.fall = Math.min(2, u.fall + dt);
+    const t = u.fall, dir = u.deadFwd || 1, ty = u.deathType || 0;
+    // knees buckle first, then the body topples with a small bounce when it hits the ground
+    const k1 = sm(cl(t / (ty === 3 ? 0.18 : 0.3)));
+    const tt = cl((t - (ty === 2 ? 0.35 : ty === 3 ? 0.15 : 0.18)) / (ty === 1 ? 0.55 : 0.5));
+    const e2 = tt < 1 ? tt * tt * (3 - 2 * tt) : 1, bounce = tt >= 1 ? 0 : Math.sin(tt * Math.PI) * 0.0;
+    const settle = t > 0.8 ? Math.sin(Math.min(1, (t - 0.8) / 0.25) * Math.PI) * 0.06 * Math.exp(-(t - 0.8) * 4) : 0;
+    let rx = 0, rz = 0, ry = a.yaw;
+    if (ty === 4) { rx = -0.25 * e2 * dir; } // cornered: slump down against the wall
+    else if (ty === 0) rx = -Math.PI / 2 * 0.97 * e2 * dir - settle * dir;
+    else if (ty === 1) { rz = u.deadSide * Math.PI / 2 * 0.95 * e2; ry = a.yaw + u.deadSide * 0.9 * e2; rx = -0.2 * e2 * dir; }
+    else if (ty === 2) rx = Math.PI / 2 * 0.95 * e2 + settle; // forward onto the face
+    else rx = -Math.PI / 2 * 0.9 * e2 * dir;
+    mesh.rotation.set(rx, ry, rz + Math.sin(u.deadRoll || 0) * 0.2 * e2 + bounce);
+    // body ends up resting on its side/back: lift slightly so it lies on the floor, and slide a little away from the shot
+    mesh.position.y = a.pos.y + (ty === 4 ? -0.35 * e2 : 0.11 * e2);
+    const slide = 0.25 * e2 * (ty === 2 ? -0.4 : 1), sy = Math.sin(a.yaw + (u.deadRoll || 0)), cy = Math.cos(a.yaw + (u.deadRoll || 0));
+    mesh.position.x = a.pos.x + sy * slide * dir; mesh.position.z = a.pos.z + cy * slide * dir;
+    const kneel = ty === 2 ? cl(t / 0.35) : k1;
+    u.hips.position.y = 0.86 - (ty === 2 ? 0.42 : 0.28) * kneel * (1 - e2 * 0.75);
+    for (const l of u.legs) { l.hp.position.y = u.hips.position.y; l.hp.rotation.z = 0; }
+    const legK = (1 - e2 * 0.6);
+    u.legs[0].hp.rotation.x = (ty === 2 ? 1.4 : 0.75) * kneel * legK; u.legs[1].hp.rotation.x = (ty === 2 ? 1.3 : 0.3) * kneel * legK;
+    u.legs[0].kn.rotation.x = -(ty === 2 ? 2.0 : 1.25) * kneel * (1 - e2 * 0.7); u.legs[1].kn.rotation.x = -(ty === 2 ? 1.9 : 0.7) * kneel * (1 - e2 * 0.7);
+    u.legs[0].hp.rotation.z = -0.15 * e2; u.legs[1].hp.rotation.z = 0.2 * e2; // legs splay
+    // the hit jerks the torso back, then it goes limp
+    const jerk = Math.sin(cl(t / 0.25) * Math.PI) * (ty === 3 ? 0.5 : 0.3);
+    u.spine.rotation.set((ty === 2 ? 0.45 * kneel : 0.3 * k1 * dir) * (1 - e2) + jerk * dir * 0.5 - 0.08 * e2, 0, 0.15 * e2 * (u.deadSide || 1));
+    u.head.rotation.x = (0.45 * k1 - 0.6 * e2) * (ty === 2 ? -1 : dir) + jerk * 0.6; u.head.rotation.y = 0.5 * e2 * (u.deadSide || 1); u.head.rotation.z = 0.3 * e2 * Math.sign(Math.sin(u.deadRoll || 0) || 1);
+    if (t > 0.22) u.gun.visible = false;
+    for (const arm of u.arms) { // arms fly out with the hit, then fall limp to the sides
+      const fly = Math.sin(cl(t / 0.4) * Math.PI);
+      _hand.set(arm.side * (0.3 + 0.15 * e2 + 0.12 * fly), 0.5 - 0.42 * (1 - e2) + 0.15 * e2 + 0.25 * fly, 0.05 * dir + (1 - e2) * -0.05 + 0.1 * fly * dir);
+      solveArm(arm, _hand);
+    }
+  }
   function poseBot(mesh, a, dt) {
     const u = mesh.userData;
     mesh.position.set(a.pos.x, a.pos.y, a.pos.z);
-    if (u.dead) {
-      // two-phase death: knees buckle and the torso slumps (0-0.3 s), then the body topples flat, arms go limp, the gun drops
-      u.fall = Math.min(1.2, u.fall + dt * 1.6);
-      const k1 = Math.min(1, u.fall / 0.35), k2 = Math.max(0, Math.min(1, (u.fall - 0.25) / 0.75)), e2 = k2 * k2 * (3 - 2 * k2);
-      const dir = u.deadFwd || 1; // +1: shot from the front, falls backward
-      mesh.rotation.set(-Math.PI / 2 * e2 * dir * 0.98, a.yaw, Math.sin(u.deadRoll) * 0.25 * e2);
-      mesh.position.y = a.pos.y + 0.11 * e2;
-      u.hips.position.y = 0.86 - 0.25 * k1 * (1 - e2 * 0.7);
-      for (const l of u.legs) l.hp.position.y = u.hips.position.y;
-      u.legs[0].hp.rotation.x = 0.7 * k1 * (1 - e2 * 0.6); u.legs[1].hp.rotation.x = 0.35 * k1 * (1 - e2 * 0.6);
-      u.legs[0].kn.rotation.x = -1.2 * k1 * (1 - e2 * 0.7); u.legs[1].kn.rotation.x = -0.8 * k1 * (1 - e2 * 0.7);
-      u.spine.rotation.x = 0.35 * k1 * dir * (1 - e2) - 0.1 * e2;
-      u.head.rotation.x = (0.45 * k1 - 0.6 * e2) * dir; u.head.rotation.z = 0.3 * e2 * Math.sign(Math.sin(u.deadRoll) || 1);
-      if (u.fall > 0.3) u.gun.visible = false;
-      for (const arm of u.arms) { // limp arms: hands fall out to the sides
-        _hand.set(arm.side * (0.32 + 0.1 * e2), 0.5 - 0.42 * (1 - e2) + 0.15 * e2, 0.05 * dir + (1 - e2) * -0.05);
-        solveArm(arm, _hand);
-      }
-      return;
-    }
+    if (u.dead) { deathPose(mesh, a, dt, u); return; }
     mesh.rotation.set(0, a.yaw, 0);
-    const sp = Math.hypot(a.vel.x, a.vel.z), duck = a.ducked ? 1 : 0;
-    const stride = Math.min(1, sp / 5.5), run = !a.ducked && sp > 3.6 && a.onGround ? Math.min(1, (sp - 3.6) / 1.6) : 0;
-    a.walkPhase = (a.walkPhase || 0) + dt * (3.2 + sp * 1.65) * (a.ducked ? 0.7 : 1);
-    const ph = a.walkPhase, sw = Math.sin(ph) * stride * (a.ducked ? 0.3 : 0.62 + 0.28 * run);
-    // pelvis: crouch drop, bob twice per stride, sway side to side
-    const bob = Math.abs(Math.cos(ph)) * 0.03 * stride * (1 + run);
-    u.hips.position.y = 0.86 - duck * 0.34 - bob * 0.5 + 0.015 * stride;
-    u.hips.position.x = Math.sin(ph) * 0.018 * stride;
-    for (const l of u.legs) { l.hp.position.y = u.hips.position.y; }
+    const kk = (r) => Math.min(1, dt * r);
+    u.t = (u.t || 0) + dt;
+    // velocity in body space: forward (vf) and right (vr), so strafing and backpedalling swing the legs the right way
+    const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
+    const vf = -(a.vel.x * sy + a.vel.z * cy), vr = a.vel.x * cy - a.vel.z * sy, sp = Math.hypot(vf, vr);
+    // blend weights (smoothed): crouch, run, stride, airborne
+    u.duckW = (u.duckW || 0) + ((a.ducked ? 1 : 0) - (u.duckW || 0)) * kk(10);
+    u.runW = (u.runW || 0) + ((!a.ducked && a.onGround ? cl((sp - 3.4) / 1.8) : 0) - (u.runW || 0)) * kk(6);
+    u.stride = (u.stride || 0) + ((a.onGround ? Math.min(1, sp / 5.2) : 0) - (u.stride || 0)) * kk(8);
+    u.airW = (u.airW || 0) + ((a.onGround ? 0 : 1) - (u.airW || 0)) * kk(a.onGround ? 14 : 7);
+    if (a.onGround && u.wasAir && (u.airTime || 0) > 0.22) u.landT = 0.3;
+    u.airTime = a.onGround ? 0 : (u.airTime || 0) + dt; u.wasAir = !a.onGround;
+    u.landT = Math.max(0, (u.landT || 0) - dt);
+    const fd = sp > 0.4 ? vf / sp : 1, rd = sp > 0.4 ? vr / sp : 0;
+    u.fdir = (u.fdir == null ? 1 : u.fdir) + (fd - (u.fdir == null ? 1 : u.fdir)) * kk(8); u.rdir = (u.rdir || 0) + (rd - (u.rdir || 0)) * kk(8);
+    a.walkPhase = (a.walkPhase || 0) + dt * (3.0 + sp * 1.6) * (a.ducked ? 0.75 : 1);
+    const ph = a.walkPhase, st = u.stride, duck = u.duckW, run = u.runW, air = u.airW;
+    const land = u.landT > 0 ? Math.sin(u.landT / 0.3 * Math.PI) : 0, idle = 1 - Math.min(1, st * 2.5);
+    const amp = st * ((0.6 + 0.3 * run) * (1 - duck) + 0.32 * duck), sw = Math.sin(ph) * amp;
+    // pelvis: crouch drop, bob twice per stride, sway, landing dip, a tuck in the air
+    const bob = Math.abs(Math.cos(ph)) * 0.03 * st * (1 + run);
+    u.hips.position.y = 0.86 - duck * 0.34 - bob * 0.5 + 0.015 * st - land * 0.13 - air * 0.06 + Math.sin(u.t * 1.7) * 0.004 * idle;
+    u.hips.position.x = Math.sin(ph) * 0.018 * st;
+    for (const l of u.legs) l.hp.position.y = u.hips.position.y;
     u.legs[0].hp.position.x = -0.095 + u.hips.position.x; u.legs[1].hp.position.x = 0.095 + u.hips.position.x;
     for (let i = 0; i < 2; i++) {
       const s = i ? -sw : sw, pha = ph + (i ? Math.PI : 0);
-      // swing phase: knee flexes most as the leg passes under the body; stance phase: nearly straight
-      const swingK = Math.max(0, Math.sin(pha + 0.9)) * stride * (0.85 + 0.45 * run);
-      const hipX = duck ? 1.15 + s * 0.35 - (i ? 0.25 : -0.1) : s;
-      const knX = duck ? -1.95 + (i ? 0.45 : -0.05) : -(0.08 * stride + swingK);
-      u.legs[i].hp.rotation.x = hipX; u.legs[i].kn.rotation.x = knX;
-      u.legs[i].an.rotation.x = duck ? -(hipX + knX) * 0.9 + 0.1 : -(hipX + knX) * 0.75 + Math.max(0, -s) * 0.25; // keep the foot near level, toe off at the back
+      const swingK = Math.max(0, Math.sin(pha + 0.9)) * st * (0.85 + 0.45 * run);
+      // walking: swing split between forward/back (hip x) and sideways (hip z) by the move direction
+      const wHipX = s * u.fdir, wHipZ = -s * u.rdir * 0.28 + (i ? 1 : -1) * Math.abs(u.rdir) * st * 0.04;
+      const wKn = -(0.08 * st + swingK * (0.55 + 0.45 * Math.abs(u.fdir)) + 0.12 * Math.abs(u.rdir) * st);
+      const dHip = 1.15 + s * 0.35 - (i ? 0.25 : -0.1), dKn = -1.95 + (i ? 0.45 : -0.05);
+      const aHip = i ? 0.1 : 0.75, aKn = i ? -0.65 : -1.15;
+      let hipX = wHipX * (1 - duck) + dHip * duck, knX = wKn * (1 - duck) + dKn * duck;
+      hipX = hipX * (1 - air) + aHip * air; knX = knX * (1 - air) + aKn * air;
+      hipX += land * 0.35; knX -= land * 0.7;
+      u.legs[i].hp.rotation.x = hipX; u.legs[i].hp.rotation.z = wHipZ * (1 - duck) * (1 - air); u.legs[i].kn.rotation.x = knX;
+      u.legs[i].an.rotation.x = -(hipX + knX) * (duck > 0.5 ? 0.9 : 0.75) + Math.max(0, -s * u.fdir) * 0.25 * (1 - duck) + air * 0.3;
     }
-    if (!a.onGround) { u.legs[0].hp.rotation.x = 0.7; u.legs[1].hp.rotation.x = 0.1; u.legs[0].kn.rotation.x = -1.1; u.legs[1].kn.rotation.x = -0.6; u.legs[0].an.rotation.x = 0.3; u.legs[1].an.rotation.x = 0.4; }
-    // torso: counter-rotation with the stride, lean into the run, hunch when crouched
-    const aimWant = a.target || (a.trackT && a.trackT > 0) || (a.nextFire && a.shots > 0) ? 1 : 0;
-    u.aimK += (aimWant - u.aimK) * Math.min(1, dt * 6);
-    const leanX = -0.14 * run - 0.22 * duck - 0.05 * stride;
-    u.spine.rotation.x += (leanX - u.spine.rotation.x) * Math.min(1, dt * 8);
-    u.spine.rotation.y = -Math.sin(ph) * 0.09 * stride * (1 - u.aimK * 0.7) - 0.12 * u.aimK;
-    u.spine.rotation.z = Math.sin(ph) * 0.025 * stride;
-    u.head.rotation.x = -a.pitch * 0.55 - u.spine.rotation.x; u.head.rotation.y = 0.12 * u.aimK; u.head.rotation.z = -0.08 * u.aimK;
-    // gun: low ready while moving, shouldered and aimed (stock at the shoulder, sights at the eye) when a target is up
-    setBotGun(mesh, a.cur === 'knife' ? 'knife' : a.cur === 'he' ? 'he' : a[a.cur] || 'glock');
-    const pistol = u.gunId === 'glock' || u.gunId === 'usp' || u.gunId === 'deagle', small = pistol || u.gunId === 'knife' || u.gunId === 'he';
-    const ak = u.aimK, aim = Math.max(-0.7, Math.min(0.7, -a.pitch - u.spine.rotation.x * 0.6)) * (0.4 + 0.6 * ak) + (1 - ak) * (small ? 0.35 : 0.45);
-    if (small) u.gun.position.set(0.02 + 0.02 * ak, 0.45 + 0.13 * ak, -0.36 - 0.1 * ak);
-    else u.gun.position.set(0.075 - 0.01 * ak, 0.43 + 0.14 * ak + Math.abs(Math.cos(ph)) * 0.01 * stride, -0.2 + 0.03 * ak - (u.stock || 0.12) * 0.3);
-    u.gun.rotation.set(aim, (1 - ak) * (small ? 0.1 : 0.32), (1 - ak) * (small ? 0 : -0.25));
-    if (u.gunId === 'knife' || u.gunId === 'he') { u.gun.rotation.set(0.2 + 0.4 * (1 - ak), 0.2, 0); }
+    // aim: shouldered when there is a target, just fired, or the actor is a player
+    const aimWant = a.target || (a.trackT && a.trackT > 0) || (a.nextFire && a.shots > 0) || (a.human && a.aimT > 0) ? 1 : 0;
+    u.aimK += (aimWant - u.aimK) * kk(6);
+    u.kick = Math.max(0, (u.kick || 0) - dt * 6);
+    // upper body: lean into the run, hunch when crouched, bend at the waist with the look pitch, recoil pushes the shoulders back
+    const pitch = Math.max(-1.1, Math.min(1.1, a.pitch || 0));
+    const leanX = -0.14 * run - 0.2 * duck - 0.05 * st + pitch * 0.3 + u.kick * 0.06 - land * 0.15 + air * 0.05 + Math.sin(u.t * 1.6) * 0.012 * idle;
+    u.spine.rotation.x += (leanX - u.spine.rotation.x) * kk(10);
+    u.spine.rotation.y = -Math.sin(ph) * 0.09 * st * (1 - u.aimK * 0.7) - 0.12 * u.aimK + u.rdir * st * 0.1;
+    u.spine.rotation.z = Math.sin(ph) * 0.025 * st - u.rdir * st * 0.05;
+    const look = idle * (1 - u.aimK) * Math.sin(u.t * 0.37 + (u.phase || 0)) * 0.25;
+    u.head.rotation.x = Math.max(-0.9, Math.min(0.9, pitch * 0.85 - u.spine.rotation.x)); u.head.rotation.y = 0.12 * u.aimK + look; u.head.rotation.z = -0.08 * u.aimK;
+    // weapon: switch (lowered out of view and back), reload (tilt, mag out, hand to the pouch, mag in), low ready / aimed
+    const gid = a.cur === 'knife' ? 'knife' : a.cur === 'he' ? 'he' : a[a.cur] || 'glock';
+    if (u.gunId && gid !== u.gunId) u.switchT = 0.4;
+    setBotGun(mesh, gid);
+    u.switchT = Math.max(0, (u.switchT || 0) - dt);
+    const sw2 = u.switchT > 0 ? Math.sin(u.switchT / 0.4 * Math.PI) : 0;
+    const pistol = gid === 'glock' || gid === 'usp' || gid === 'deagle', small = pistol || gid === 'knife' || gid === 'he' || gid === 'mac10';
+    const Wd = W[gid], rp = a.reloadT > 0 && Wd && Wd.reload ? cl(1 - a.reloadT / Wd.reload) : -1, rs = rp >= 0 ? Math.sin(rp * Math.PI) : 0;
+    const ak = u.aimK * (1 - rs * 0.8);
+    // gun pitch in spine space: world pitch = spine pitch + gun pitch. Aimed: follows the look pitch; low ready: muzzle down
+    const aimed = pitch - u.spine.rotation.x, low = -0.45 - u.spine.rotation.x * 0.5;
+    let gx = aimed * ak + low * (1 - ak) - sw2 * 0.9 - rs * 0.35 + u.kick * 0.12;
+    if (small) u.gun.position.set(0.02 + 0.02 * ak, 0.45 + 0.13 * ak - sw2 * 0.15, -0.36 - 0.1 * ak + u.kick * 0.03);
+    else u.gun.position.set(0.075 - 0.01 * ak, 0.43 + 0.14 * ak + Math.abs(Math.cos(ph)) * 0.01 * st - sw2 * 0.15 - rs * 0.05, -0.2 + 0.03 * ak - (u.stock || 0.12) * 0.3 + u.kick * 0.04);
+    u.gun.rotation.set(gx, (1 - ak) * (small ? 0.1 : 0.32), (1 - ak) * (small ? 0 : -0.25) + rs * 0.55);
+    if (gid === 'knife' || gid === 'he') {
+      u.slashT = Math.max(0, (u.slashT || 0) - dt); const sl = u.slashT > 0 ? Math.sin((1 - u.slashT / 0.35) * Math.PI) : 0;
+      u.gun.rotation.set(0.2 + 0.4 * (1 - ak) - sl * 1.2, 0.2 + sl * 0.8, sl * 0.6); u.gun.position.z -= sl * 0.15;
+    }
+    // magazine (separate mesh): drops out, then a new one goes in
+    let mag = null; if (u.gunMesh) for (const c of u.gunMesh.children) if (c.userData.role === 'mag') mag = c;
+    if (mag) { if (rp >= 0 && gid !== 'pump') { const out = cl((rp - 0.12) / 0.18), inn = cl((rp - 0.5) / 0.15); mag.visible = rp < 0.3 || rp > 0.5; mag.position.y = rp < 0.4 ? -0.35 * out * out : -0.15 * (1 - inn); } else { mag.visible = true; mag.position.y = 0; } }
     solveArm(u.arms[1], gunPointR(u, u.grip, _a));
-    solveArm(u.arms[0], gunPointR(u, u.fore, _a));
+    gunPointR(u, u.fore || u.grip, _fore);
+    if (rp >= 0 && gid !== 'knife' && gid !== 'he') { // support hand: fore -> mag well -> belt pouch -> mag well -> fore
+      gunPointR(u, [0, -0.12, pistol ? 0.01 : -0.08], _well); _pouch.set(-0.16, 0.06, -0.1);
+      const p1 = cl(rp / 0.15), p2 = cl((rp - 0.2) / 0.2), p3 = cl((rp - 0.42) / 0.18), p4 = cl((rp - 0.82) / 0.18);
+      _hand.copy(_fore).lerp(_well, sm(p1)).lerp(_pouch, sm(p2)).lerp(_well, sm(p3)).lerp(_fore, sm(p4));
+      if (gid === 'pump') _hand.copy(_fore).lerp(_well, Math.abs(Math.sin(rp * Math.PI * 4)));
+      solveArm(u.arms[0], _hand);
+    } else solveArm(u.arms[0], _fore);
   }
   // gun-space point -> spine space using the gun group's full rotation
   const _gq = new THREE.Quaternion(), _ge = new THREE.Euler();
@@ -1619,7 +1778,8 @@ function init(ctx) {
     const fl2 = fl.clone(); fl2.rotation.z = Math.PI / 2; flashGroup.add(fl2);
     flashGroup.visible = false;
     const light = new THREE.PointLight(0xffc268, 0, 9); light.position.set(0, 0.05, muzzleZ - 0.2); gun.add(light);
-    g.userData = { gun, armL, armR, flash: flashGroup, light, muzzleZ, id };
+    const roleMesh = {}; for (const c of gun.children) if (c.userData.role) roleMesh[c.userData.role] = c;
+    g.userData = { gun, armL, armR, flash: flashGroup, light, muzzleZ, id, mag: roleMesh.mag || null, bolt: roleMesh.bolt || null, pump: roleMesh.pump || null, grip: G3.grip, fore: G3.fore };
     g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.renderOrder = 10; } });
     return g;
   }
@@ -1686,38 +1846,98 @@ function init(ctx) {
     if (vmId === key) return;
     if (vm) vm.visible = false;
     if (!vmCache[key]) { vmCache[key] = buildVM(id, team, sk); vmRoot.add(vmCache[key]); }
-    vm = vmCache[key]; vm.visible = true; vmId = key; drawT = 0.45;
+    vm = vmCache[key]; vm.visible = true; vmId = key; VS.drawDur = DRAW[id] || 0.45; drawT = VS.drawDur; VS.boltT = -1; VS.pumpT = -1; VS.knifeT = 0;
   }
-  function vmDraw() { drawT = 0.45; }
+  function vmDraw() { drawT = VS.drawDur; }
   let flashT = 0;
+  // v3.0 viewmodel state: springs for sway and landing, per-gun recoil, knife swing variants, AWP bolt and pump cycles
+  const VS = { sx: 0, sy: 0, lp: 0, lv: 0, bob: 0, tilt: 0, kickYaw: 0, knifeT: 0, knifeVar: 0, boltT: -1, pumpT: -1, drawDur: 0.45, recoilK: 1 };
+  const DRAW = { awp: 0.9, sg553: 0.7, ak47: 0.6, m4a1: 0.6, galil: 0.6, famas: 0.6, pump: 0.65, mp5: 0.5, mac10: 0.45, mp9: 0.45, knife: 0.35, he: 0.35 };
+  const RK = { awp: 2.2, pump: 1.9, deagle: 1.7, sg553: 1.1, ak47: 1.15, galil: 1, famas: 0.95, m4a1: 0.9, mp5: 0.75, mac10: 0.8, mp9: 0.75, glock: 0.8, usp: 0.75 };
   function vmFire(id) {
-    flashT = 0.055;
+    if (id === 'knife') { VS.knifeT = 0.42; VS.knifeVar = (VS.knifeVar + 1 + (Math.random() < 0.3 ? 1 : 0)) % 3; return; }
+    flashT = 0.055; VS.kickYaw = (Math.random() - 0.5) * 0.06 * (RK[id] || 1);
     if (vm) { vm.userData.flash.visible = true; vm.userData.flash.rotation.z = Math.random() * 6.28; const s = rnd(0.75, 1.3); vm.userData.flash.scale.set(s, s, s); vm.userData.light.intensity = 3; worldMuzzle.intensity = 10; }
-    if (id !== 'knife' && id !== 'he') ejectShell();
+    if (id === 'awp') VS.boltT = 0; else if (id === 'pump') VS.pumpT = 0;
+    if (id !== 'knife' && id !== 'he' && id !== 'pump' && id !== 'awp') ejectShell();
   }
   const camPos = new THREE.Vector3(), camDir = new THREE.Vector3();
+  const sm2 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const backOut = (x) => { x = Math.max(0, Math.min(1, x)); const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
   function vmUpdate(dt, st) {
     vmSet(st.id, st.team);
     if (!vm) return;
-    const u = vm.userData;
+    const u = vm.userData, id = st.id, pistol = id === 'glock' || id === 'usp' || id === 'deagle';
     flashT -= dt; if (flashT <= 0) { u.flash.visible = false; u.light.intensity = Math.max(0, u.light.intensity - dt * 60); }
     worldMuzzle.intensity = Math.max(0, worldMuzzle.intensity - dt * 200); worldMuzzle.position.copy(camera.position).addScaledVector(camDir.set(0, 0, -1).applyQuaternion(camera.quaternion), 0.8);
-    const bobA = Math.min(1, st.speed / 6) * (st.onGround ? 1 : 0.2);
-    const bx = Math.sin(st.time * 9) * 0.013 * bobA, by = Math.abs(Math.cos(st.time * 9)) * 0.011 * bobA;
-    let px = 0.17 + bx - Math.max(-0.05, Math.min(0.05, st.swayX * 0.5));
-    let py = -0.175 + by + Math.max(-0.05, Math.min(0.05, st.swayY * 0.5)) - (st.ducked ? 0.015 : 0);
-    let pz = -0.52 + st.kick * 0.055;
-    let rx = st.kick * 0.14, ry = 0, rz = 0;
-    if (drawT > 0) { drawT -= dt; const f = drawT / 0.45; py -= f * 0.3; rx -= f * 0.9; }
-    if (st.reload >= 0) { // reload: dip, roll, mag swap
-      const r = st.reload, s = Math.sin(Math.min(1, r) * Math.PI);
-      py -= s * 0.22; rz = s * 0.7; rx += s * 0.25; px += s * 0.03;
+    // sway: the gun lags behind the mouse on a spring, and leans into strafes
+    const k = (r) => Math.min(1, dt * r);
+    VS.sx += (Math.max(-0.06, Math.min(0.06, st.swayX * 0.5)) - VS.sx) * k(14); VS.sy += (Math.max(-0.06, Math.min(0.06, st.swayY * 0.5)) - VS.sy) * k(14);
+    VS.tilt += ((st.strafe || 0) * 0.05 - VS.tilt) * k(8);
+    // bob: figure-8 that scales with speed, smaller when crouched, none in the air; slow breathing when still
+    const bobA = Math.min(1, st.speed / 6) * (st.onGround ? 1 : 0.15) * (st.ducked ? 0.5 : 1);
+    VS.bob += dt * (st.speed > 0.4 && st.onGround ? 5.5 + st.speed * 0.8 : 0);
+    const bx = Math.sin(VS.bob) * 0.014 * bobA, by = -Math.abs(Math.cos(VS.bob)) * 0.012 * bobA + Math.sin(st.time * 1.5) * 0.0025;
+    // landing: a damped spring kicked by the fall speed
+    if (st.landed) VS.lv -= 0.5 + Math.min(1.2, (st.fallV || 4) / 8);
+    VS.lv += (-VS.lp * 140 - VS.lv * 15) * dt; VS.lp += VS.lv * dt;
+    const rk = RK[id] || 1;
+    let px = 0.17 + bx - VS.sx, py = -0.175 + by + VS.sy - (st.ducked ? 0.015 : 0) + VS.lp * 0.11, pz = -0.52 + st.kick * 0.05 * rk;
+    let rx = st.kick * 0.12 * rk + VS.lp * 0.25, ry = st.kick * VS.kickYaw * 4, rz = Math.sin(VS.bob) * 0.012 * bobA - VS.tilt;
+    // draw: rises from below with a slight overshoot
+    if (drawT > 0) { drawT -= dt; const f = 1 - backOut(1 - Math.max(0, drawT) / VS.drawDur); py -= f * 0.3; rx -= f * 0.9; rz += f * 0.4; }
+    // reset role meshes and arms
+    if (u.mag) { u.mag.position.set(0, 0, 0); u.mag.rotation.set(0, 0, 0); u.mag.visible = true; }
+    if (u.bolt) { u.bolt.position.set(0, 0, 0); u.bolt.rotation.set(0, 0, 0); }
+    if (u.pump) u.pump.position.set(0, 0, 0);
+    u.armL.position.set(0, 0, 0); u.armR.position.set(0, 0, 0);
+    if (st.reload >= 0) {
+      const r = st.reload;
+      if (id === 'pump') { // shells one by one into the loading port, gun rolled to show it
+        const tilt = sm2(r / 0.12) * (1 - sm2((r - 0.88) / 0.12)); py -= tilt * 0.05; rz += tilt * 0.6; rx += tilt * 0.1;
+        const cyc = Math.abs(Math.sin(r * Math.PI * 5)); u.armL.position.set(0.02 * cyc, -0.02 - 0.06 * cyc, 0.12 * tilt);
+      } else {
+        // tilt in, mag out (falls away), hand to the pouch, new mag up and seated, then charging handle / slide
+        const tilt = sm2(r / 0.15) * (1 - sm2((r - 0.85) / 0.15));
+        py -= tilt * (pistol ? 0.04 : 0.07); rz += tilt * (pistol ? 0.35 : 0.55); rx += tilt * 0.12; px += tilt * 0.02;
+        const out = sm2((r - 0.14) / 0.16), inn = sm2((r - 0.46) / 0.16), seat = r > 0.62 && r < 0.7 ? Math.sin((r - 0.62) / 0.08 * Math.PI) : 0;
+        if (u.mag) { if (r < 0.32) { u.mag.position.set(-0.02 * out, -0.3 * out * out, 0.04 * out); u.mag.rotation.x = -0.4 * out; } else if (r < 0.46) u.mag.visible = false; else { u.mag.position.set(0, -0.2 * (1 - inn), 0.03 * (1 - inn)); u.mag.rotation.x = -0.25 * (1 - inn); } }
+        const hand = sm2((r - 0.16) / 0.12) * (1 - sm2((r - 0.66) / 0.1));
+        u.armL.position.set(0.02 * hand, -0.22 * hand * (r < 0.46 ? Math.min(1, (r - 0.16) / 0.15) : 1 - inn) - 0.04 * hand, 0.18 * hand);
+        if (u.mag && r >= 0.46 && r < 0.66) { u.armL.position.y = u.mag.position.y - 0.02; }
+        rx -= seat * 0.06; py += seat * 0.012;
+        const ch = r > 0.72 && r < 0.88 ? Math.sin((r - 0.72) / 0.16 * Math.PI) : 0; // charge
+        if (pistol) { pz += ch * 0.01; rx += ch * 0.05; } else { u.armL.position.x += ch * 0.06; u.armL.position.y += ch * 0.08; u.armL.position.z += ch * 0.22; rz -= ch * 0.15; }
+      }
     } else if (st.inspect > 0) {
       const p = 1 - st.inspect / 2.2, s = Math.sin(p * Math.PI);
-      py -= s * 0.1; rz = Math.sin(p * Math.PI * 2) * 0.9; ry = s * 0.5; px -= s * 0.04;
+      if (id === 'knife') { py -= s * 0.04; ry = s * 0.8; rz = Math.sin(p * Math.PI * 2) * 1.2; rx = -s * 0.3 + Math.sin(p * Math.PI * 4) * 0.15; }
+      else if (pistol) { py -= s * 0.05; rz = Math.sin(p * Math.PI * 2) * 0.9; ry = s * 0.7; px -= s * 0.06; rx = s * 0.15; }
+      else { py -= s * 0.1; rz = Math.sin(p * Math.PI * 2) * 0.9; ry = s * 0.5; px -= s * 0.04; rx += Math.sin(p * Math.PI * 3) * 0.06; }
+    }
+    // knife: three swings (right-to-left slash, backhand, stab)
+    if (VS.knifeT > 0 && id === 'knife') {
+      VS.knifeT -= dt; const p = 1 - VS.knifeT / 0.42, e = Math.sin(Math.min(1, p * 1.3) * Math.PI);
+      if (VS.knifeVar === 0) { px += 0.12 - 0.3 * sm2(p * 1.4); ry += -0.7 + 1.6 * sm2(p * 1.4) * e; rz += 0.5 * e; py += 0.05 * e; }
+      else if (VS.knifeVar === 1) { px += -0.15 + 0.3 * sm2(p * 1.4); ry += 0.8 - 1.6 * sm2(p * 1.4) * e; rz -= 0.7 * e; py += 0.03 * e; }
+      else { pz -= 0.22 * e; py += 0.04 * e; rx -= 0.25 * e; }
+    }
+    // AWP bolt: up, back, forward, down; the right hand leaves the grip to work it
+    if (VS.boltT >= 0 && id === 'awp') {
+      VS.boltT += dt; const t = VS.boltT - 0.25;
+      if (t > 1.0) VS.boltT = -1;
+      else if (t > 0 && u.bolt) {
+        const up = sm2(t / 0.15) * (1 - sm2((t - 0.6) / 0.15)), back = sm2((t - 0.15) / 0.2) * (1 - sm2((t - 0.4) / 0.2)), hand = sm2(t / 0.1) * (1 - sm2((t - 0.8) / 0.15));
+        u.bolt.rotation.z = up * 1.1; u.bolt.position.z = back * 0.08;
+        u.armR.position.set(0.066 * hand, 0.1 * hand, -0.08 * hand + back * 0.08 * hand); rz += hand * 0.12; py -= hand * 0.02;
+      }
+    }
+    // pump: fore-end racks back and forward with the support hand
+    if (VS.pumpT >= 0 && id === 'pump') {
+      VS.pumpT += dt; const t = VS.pumpT - 0.18; if (t > 0.5) VS.pumpT = -1;
+      else if (t > 0 && u.pump) { const b2 = Math.sin(Math.min(1, t / 0.4) * Math.PI); u.pump.position.z = b2 * 0.09; u.armL.position.z = b2 * 0.09; rx += b2 * 0.04; }
     }
     if (st.landed) vmLand = 0.12;
-    if (vmLand > 0) { vmLand -= dt; py -= vmLand * 0.4; }
     vm.position.set(px, py, pz); vm.rotation.set(rx, ry, rz);
   }
   let vmLand = 0;
@@ -1829,6 +2049,22 @@ function init(ctx) {
     m.castShadow = true; scene.add(m); return m;
   }
   function removeObj(m) { scene.remove(m); }
+  // v3.0 physical props (game.js moves them): cans, bottles, buckets, cardboard boxes. Geometry/materials shared.
+  const dynG = {}, dynM = {};
+  function makeDyn(kind) {
+    if (!dynG.can) {
+      dynG.can = new THREE.CylinderGeometry(0.033, 0.033, 0.12, 12); dynG.can.translate(0, 0.06, 0);
+      const b = new THREE.CylinderGeometry(0.035, 0.038, 0.2, 10); b.translate(0, 0.1, 0); const n = new THREE.CylinderGeometry(0.012, 0.03, 0.09, 10); n.translate(0, 0.245, 0); dynG.bottle = mergeUV([b, n]);
+      dynG.bucket = new THREE.CylinderGeometry(0.16, 0.12, 0.3, 14, 1, true); dynG.bucket.translate(0, 0.15, 0);
+      dynG.box = new THREE.BoxGeometry(0.34, 0.26, 0.3); dynG.box.translate(0, 0.13, 0);
+      dynM.can = new THREE.MeshStandardMaterial({ color: 0xc8202a, metalness: 0.7, roughness: 0.35, envMap: ENV });
+      dynM.bottle = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, metalness: 0.1, roughness: 0.1, transparent: true, opacity: 0.8, envMap: ENV, envMapIntensity: 1.4 });
+      dynM.bucket = new THREE.MeshStandardMaterial({ color: 0x6a7480, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide, envMap: ENV });
+      dynM.box = new THREE.MeshLambertMaterial({ color: 0xb08a5a });
+    }
+    if (!dynG[kind]) return null;
+    const m = new THREE.Mesh(dynG[kind], dynM[kind]); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+  }
 
   // ---------- menu camera
   const menuPath = [[MW * 0.5, 22, MH * 0.5], [MW * 0.2, 14, MH * 0.3]];
@@ -1916,8 +2152,11 @@ function init(ctx) {
       g.beginPath(); g.arc(48, 20, 13, Math.PI, 0); g.fill(); g.fillRect(35, 20, 26, 12);
       g.clearRect(39, 14, 7, 8); g.clearRect(50, 14, 7, 8);
     } else { // guns: silhouettes
-      const long = ['ak47', 'm4a1', 'galil', 'famas', 'awp', 'mp5'].indexOf(id) >= 0;
-      if (id === 'pump') {
+      const long = ['ak47', 'm4a1', 'galil', 'famas', 'awp', 'mp5', 'sg553'].indexOf(id) >= 0;
+      if (id === 'mac10' || id === 'mp9') {
+        body(24, 17, 40, 11); body(14, 19, 12, 4); body(62, 20, 12, 4); body(40, 27, 8, 15); // receiver, stock stub, barrel, mag in grip
+        if (id === 'mp9') { body(6, 17, 10, 10); body(58, 27, 5, 9); body(24, 13, 38, 4); } else { body(30, 14, 4, 4); }
+      } else if (id === 'pump') {
         body(6, 18, 16, 11); body(20, 19, 34, 9); body(52, 19, 36, 5); body(40, 25, 18, 6); body(26, 27, 7, 9);
       } else if (id === 'awp') {
         body(8, 20, 76, 7); body(66, 16, 22, 11); body(28, 12, 26, 5); // scope
@@ -1928,6 +2167,7 @@ function init(ctx) {
         body(48, 27, 7, 10);
         body(66, 18, 20, 7);
         if (id === 'mp5') { g.clearRect(70, 18, 18, 8); body(66, 20, 10, 5); }
+        if (id === 'sg553') { body(30, 11, 24, 6); body(34, 15, 4, 4); body(46, 15, 4, 4); }
         body(16, 15, 10, 5);
       } else { // pistols
         body(26, 18, 44, 8); body(44, 26, 9, 14); body(62, 24, 6, 6);
@@ -2005,7 +2245,7 @@ function init(ctx) {
   }
   function stats() { return { last: lastStats, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures }; }
   function vmInfo() { return vm ? { pos: vm.position.toArray(), rot: vm.rotation.toArray().slice(0, 3), vis: vm.visible, root: vmRoot.visible, kids: vm.children.length, id: vmId, cam: [vmCam.aspect, vmCam.fov], parentOk: vm.parent === vmRoot } : null; }
-  return { setMap, setSkins, previewOpen, previewSet, previewClose, skinsAvailable: !!SK, setShadowRate, stats, vmInfo, makeBot, removeBot, resetBot, killBot, poseBot, botMuzzle, makeBomb: getBomb, bombBlink, makeNade, removeObj,
+  return { setMap, setSkins, previewOpen, previewSet, previewClose, skinsAvailable: !!SK, setShadowRate, stats, vmInfo, makeBot, removeBot, resetBot, killBot, poseBot, setBotSkins, actorFire, gunGeo, botMuzzle, makeBomb: getBomb, bombBlink, makeNade, removeObj, makeDyn,
     vmUpdate, vmFire, vmDraw, muzzleWorld, tracer, impact, blood, explosion, clearDecals,
     update, render, resize, menuCamera, icon, drawHudIcon, drawLily };
 }
