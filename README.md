@@ -2,24 +2,27 @@
 
 **Play it online: https://nexus-ygk.github.io/higanbana-strike/**
 
-Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz. Bomb defusal or deathmatch, against bots or with friends online (peer-to-peer, up to 10 players), on seven maps. Source-style bhop and air strafing, a buy menu, levels 1-40 with reward skins, daily and weekly challenges, weapon cases, skins with float and pattern, a market for fake credits, and career stats.
+Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz, with a PS2-era look. Bomb defusal or deathmatch against bots or with friends online (peer-to-peer, up to 10 players) on nine maps, a 10-mission story campaign, and a career mode that starts you with a cheap pistol. 36 guns with attachments, grenades, lean and aim down sights, 20 operators plus an operator creator whose body stats change how you move. Source-style bhop and air strafing, a buy menu, levels 1-40 with reward skins, daily and weekly challenges, weapon cases, skins with float and pattern, and a market for fake credits.
 
 ## Play / download
 - **Online:** open the link above in Chrome, Edge or Firefox (needs WebGL). Click the game to capture the mouse.
 - **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download the **higanbana-strike-site-vX.Y.Z.zip** asset (or Source code zip) from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
 
-Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step; PeerJS 1.5.4 from unpkg is loaded only when you go online). All art and sound are procedural (canvas textures, code-built models, WebAudio synthesis; no image or audio files). Changes per version are in [CHANGELOG.md](CHANGELOG.md).
+Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js`, `arsenal.js`, `operators.js`, `story.js`, `career.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step; PeerJS 1.5.4 from unpkg is loaded only when you go online). All art and sound are procedural (canvas textures, code-built models, WebAudio synthesis; no image or audio files). Changes per version are in [CHANGELOG.md](CHANGELOG.md). Run the data tests with `node tests/run.js`.
 
 ## Controls
 | Key | Action |
 |---|---|
 | W A S D | Move |
-| Mouse | Aim · left-click fire · right-click scope (AWP) |
+| Mouse | Aim · left-click fire · right-click aim down sights, or scope on snipers (hold or toggle in Settings) |
 | Space / mouse wheel | Jump (hold Space to auto-bhop) |
 | Shift | Walk (silent) |
+| V | Sprint (uses stamina; fitness and carried weight decide how long) |
+| Z / X | Lean left / right |
 | Ctrl / C | Crouch (crouch in the air to jump higher onto boxes and cars) |
 | R | Reload |
-| 1 / 2 / 3 / 4, Q | Primary / pistol / knife / grenade, last weapon |
+| 1 / 2 / 3 / 4, Q | Primary / pistol / melee / grenade (press 4 again to cycle HE, flash, smoke, molotov), last weapon |
+| T, then 1-5 | Emote: wave, salute, bow, cheer, taunt |
 | F | Inspect: shows the skin's wear, float and seed (scopes the AWP / SG 553 when the mouse can't be captured) |
 | B | Buy menu (in spawn, during buy time; in Deathmatch in the first 12 s after you spawn). 1-9 and 0 buy guns and armor, - buys an HE grenade, = a defuse kit |
 | E (hold) | Plant / defuse the bomb |
@@ -32,13 +35,44 @@ Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js
 - **Bomb Defusal**: 5v5 rounds. Ts plant the bomb at A or B, CTs stop them or defuse it. Buy each round, halftime side swap, first to 5 or 8 rounds.
 - **Deathmatch** (team deathmatch): respawn 2.5 s after you die, at a spot away from enemies, with 1.5 s of spawn protection. Guns are free for 12 s after each spawn (press B) and your last pick comes back next life. First team to 25 / 40 kills, or the most kills after 5 / 8 minutes.
 
+- **Story campaign** and **Career**: see below.
+
+## Story campaign: Red Autumn
+An original story in 3 chapters and 10 missions, each opened by an in-engine briefing cutscene (Space skips). Three difficulties: Recruit (double health that slowly comes back, enemies take turns and miss a lot), Operator, Veteran. Missions save checkpoints.
+
+| Chapter | Mission | Map | Objective |
+|---|---|---|---|
+| 1 Red Lilies | Akamachi Morning | de_akamachi | Hostage rescue |
+| | Ofisu Lockdown | de_ofisu | Defuse under time |
+| | Last Train | de_tetsudo | Hold position |
+| | The Viper | de_higanbana | Elite squad and boss |
+| 2 Iron Harbour | Kurogane Night | de_kurogane (at night) | Stealth infiltration |
+| | Dustline Convoy | de_dustline | Escort |
+| | Minato Hostages | de_minato | Hostage rescue |
+| 3 White Shrine | Mirador Palace | de_mirador | Defuse under time |
+| | Mountain Road | de_yamadera | Hold position |
+| | Thunder at Yamadera | de_yamadera | Boss fight |
+
+## Career mode
+You start with a Glock-18, a knife, no armour, 150 credits and an unfit body. Win matches to earn credits and climb four leagues: Back-Alley Scraps (small deathmatches), Local League, Regional Circuit and the Pro Tour (5v5 bomb defusal). Spend credits at the armory on guns, attachments, armour, helmets and grenades; train (cardio, shooting range, bulk up, cut weight); heal injuries, which carry over between matches until treated. Permadeath is optional.
+
+**Career credits are an in-game currency only. There is no real money anywhere: credits can't be bought, and nothing is ever cashed out.**
+
+## Operators and body stats
+- **20 operators** in 4 factions. T: Akatsuki-kai (Goro "Oyabun", Ryu, Kaede, Tetsu, Mamushi) and Kurogane Ronin (Daisuke "Iron", Mika, Brand, Shinji, Old Wolf). CT: SAT Higanbana Unit (Captain Aoki, Rin, Kenji, Haruto, Doc Yuna) and Kitsune Recon (Sora, Nagi, Ghost Taro, Akemi, Bear).
+- **Operator creator** (main menu > Operators): frame, build, skin tone, face, hair, beard, scars, gear per slot, colours and insignia. Some cosmetics unlock by playing (levels, story chapters, career leagues), never by paying.
+- **Body stats**: height, weight and the weight of your gear (guns, armour, attachments) change move speed, jump height, sprint and fall damage. Fitness sets sprint length, weapon sway and recoil recovery. The creator shows a character sheet with the numbers. In the classic modes the effect is scaled toward neutral so matches stay fair; Career and Story use it fully.
+
+## PS2 look
+On by default: the 3D view renders at 480 lines and is scaled up with a light dither, textures are low-res and nearest-filtered, and models are low-poly with vertex colours. Settings has separate switches for 480 lines, dither / 15-bit colour, PS2 textures and shadows.
+
 ## Multiplayer (peer-to-peer)
 1. Main menu > **Multiplayer**. Type your name.
 2. **Host a game**. You get a room code (like `QNEX8`) and an invite link (`https://nexus-ygk.github.io/higanbana-strike/?join=QNEX8`). Send either to your friends.
 3. Friends open the link (it connects on its own) or press Multiplayer, type the code and press **Join**.
 4. Everyone picks a team. The host picks the map, mode, length and bot difficulty, then presses **Start match**. Bots fill the empty slots (10 players max).
 - The host's browser runs the match (bots, hits, rounds) and sends updates about 20 times a second. Your own movement is predicted on your screen, other players are drawn slightly behind real time so they move smoothly.
-- Names, pings (Tab scoreboard and lobby) and every player's equipped skins show for everyone.
+- Names, pings (Tab scoreboard and lobby), every player's equipped skins, operator look, weapon attachments, melee weapon and emotes show for everyone.
 - Friends can join a match that is already running: they take over a bot (in Bomb Defusal they spawn next round). If a friend leaves, a bot takes over. If the host leaves, the match ends for everyone with a message.
 - **How it connects, honestly:** it uses the free public PeerJS broker (0.peerjs.com) to introduce the browsers, then a direct WebRTC connection between them. There is no game server and no TURN relay of our own (PeerJS's default public STUN/TURN servers are used, best-effort). Some strict networks and NATs (some school, office or mobile networks) block direct connections, and joining can fail there. Everyone needs the same game version (reload the page if the host updated).
 
@@ -49,7 +83,7 @@ Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js
 - Saved in your browser (localStorage) with your inventory. Older saves keep all items and credits and start at level 1.
 
 ## Maps (pick one in the main menu)
-Every map has A and B bomb sites, T and CT spawns with buy zones, props with collision and several height levels the bots use too. In v2.1 each map got walk-under decks (catwalks and balconies with space beneath), stacked crates you can climb and half walls, so there are more angles to clear.
+Nine maps. Every map has A and B bomb sites, T and CT spawns with buy zones, props with collision, several height levels the bots use too, and (since v4.0) its own fog and light. In v2.1 each map got walk-under decks (catwalks and balconies with space beneath), stacked crates you can climb and half walls, so there are more angles to clear.
 
 | Map | Theme | Height and cover |
 |---|---|---|
@@ -60,6 +94,8 @@ Every map has A and B bomb sites, T and CT spawns with buy zones, props with col
 | de_akamachi | red spider lily town | shrine courtyard on stone terraces (A), hump bridge in mid, market balcony deck over B, torii gates, lanterns, crates and half walls on the terraces |
 | de_ofisu | office block under a 6 m ceiling | atrium mezzanine deck (2.8 m, walk under it), raised conference stage (A), storage crates and partitions, desks, cubicles, a parking level at T spawn |
 | de_tetsudo (v3.0) | rail yard | A station platform (1.2 m) beside a freight train you can climb onto from stacked crates, B depot with a walk-under signal-box deck, 2.8 m footbridge over mid, raised hump on long A, loading dock in T spawn |
+| de_yamadera (v4.0) | mountain temple | raised shrine terrace on A with two ramps, bell tower, torii gates, wooden stairs |
+| de_minato (v4.0) | harbour at dusk | container yard on A with a dockmaster's office deck, raised quay on B, warehouse catwalk deck in mid, pier, a truck and a forklift |
 
 ## Bots
 - **Difficulty:** Easy, Normal, Hard (default) and Expert. v2.0 Normal is about as strong as v1.4 Hard; every tier is harder than before. Difficulty sets reaction time, aim spread and how fast aim settles, headshot rate, turn speed and which tactics a bot uses. Bot guns still deal 7% less damage than yours.
@@ -78,15 +114,27 @@ Every map has A and B bomb sites, T and CT spawns with buy zones, props with col
 - **There is no real money anywhere in Higanbana Strike.** Credits are earned by playing only. Items can be sold for in-game credits only, on the in-game Market. Credits can't be bought or cashed out, and there's no trading with other players. Skins from older versions are kept; v2.0 items got a random float and seed once.
 
 ## Features
-- Seven maps, Bomb Defusal or Deathmatch, offline with bots or online with friends, T or CT side, four bot difficulties with roles
+- Nine maps, Bomb Defusal or Deathmatch, offline with bots or online with friends, T or CT side, four bot difficulties with roles
+- Story campaign (10 missions), Career mode, 20 operators and an operator creator with body stats, PS2 look
 - Bomb plant and defuse, buy menu (pistols, SMG, shotgun, rifles, AWP, armor, HE, kit), money and loss bonus, halftime side swap
 - Source movement: 100 Hz tick, bhop, air strafing, crouch jumps, speedometer
 - Brighter v2.0 lighting (stronger sky fill, warmer sun, light haze, ACES tone mapping, sRGB, soft shadows) and procedural textures for concrete, brick, plaster, wood, metal, sand, asphalt and carpet
 - Proportioned soldiers in team camo with plate carriers, packs, helmets and pads, walk/run/crouch/aim/death animation; detailed guns including distinct Galil and FAMAS
 - Custom crosshair, hit markers, match length (first to 5 or 8) and career stats
 
-## Weapons
-Pistols: Glock-18 (T), USP-S (CT), Desert Eagle. SMGs: MAC-10 (T), MP9 (CT), MP5. Pump shotgun. Rifles: Galil (T), FAMAS (CT), AK-47 (T), M4A1 (CT), SG 553 (zoom). AWP. HE grenade, knife. Each automatic gun has its own spray pattern; bullets go through wooden crates (up to 1.3 m) with less damage.
+## Weapons (36 guns)
+- **Pistols:** Glock-18, USP-S, P250, Nambu-9, Five-SeveN, Tec-9, CZ75-Auto, Desert Eagle, R8 Revolver
+- **SMGs:** MAC-10, MP9, MP7, UMP-45, MP5, PP-Bizon, P90
+- **Shotguns:** Pump Shotgun, Sawed-Off, MAG-7, XM1014
+- **Rifles:** Galil, FAMAS, G36C, Howa Type 89, AK-47, M4A1, SG 553, AUG, SCAR-H
+- **Snipers:** SSG 08, Mk14 EBR, AWP, G3SG1
+- **LMGs:** Negev, M249, PKM
+- **Melee:** Knife, Tanto, Hatchet, Wakizashi, Kanabō. **Grenades:** HE, flashbang, smoke, molotov.
+- **Attachments** (Loadout screen; what fits depends on the gun): sights (Red dot, Holographic, Prism 3x, Long scope 6x), muzzles (Suppressor, Compensator, Muzzle brake, Choke), grips (Vertical grip, Angled grip, Laser module, Bipod), magazines (Extended mag, Fast mag, Drum). Each changes real stats (aim speed, recoil, noise, damage falloff, magazine size, reload, weight).
+- Every gun has its own damage, falloff, penetration, weight, reload and spray; the v3.0 guns keep their v3.0 numbers. Bullets go through wooden crates (up to 1.3 m) with less damage. Hits are counted by zone (head, torso, arms, legs) with armour.
+
+## v4.0
+PS2 look, operators and the operator creator with body stats, 36 guns with attachments, four grenade types, lean and aim down sights, the Red Autumn story campaign, Career mode, de_yamadera and de_minato, emotes and online sync of operators, attachments and emotes. v3.0 saves carry over. Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## v3.0
 Multiplayer, levels and rewards, challenges, Deathmatch, de_tetsudo, MAC-10 / MP9 / SG 553, the Tetsudo Case, reworked animations and sound, grenade and prop physics, bullet penetration and more model detail. Details in [CHANGELOG.md](CHANGELOG.md).

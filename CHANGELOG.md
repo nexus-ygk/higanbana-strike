@@ -1,5 +1,33 @@
 # Changelog
 
+## v4.0.0 (2026-12-18)
+### Added
+- **PS2 look**, on by default: the 3D view renders at 480 lines and is scaled up with a light ordered dither, textures are low-res and nearest-filtered, and operators and guns are low-poly with vertex colours. Separate switches in Settings (480 lines, dither, low-res textures, shadows) turn each part off.
+- **Operators.** 20 ready-made operators in 4 factions: Akatsuki-kai (Goro "Oyabun", Ryu, Kaede, Tetsu, Mamushi) and Kurogane Ronin (Daisuke "Iron", Mika, Brand, Shinji, Old Wolf) on T; SAT Higanbana Unit (Captain Aoki, Rin, Kenji, Haruto, Doc Yuna) and Kitsune Recon (Sora, Nagi, Ghost Taro, Akemi, Bear) on CT.
+- **Operator creator**: frame, build, skin tone, face, hair and hair colour, beard, scars, gear per slot, colours and insignia. Some cosmetics unlock by playing (levels, story chapters, career leagues), never with money. **Body stats matter:** height, weight and the weight of the gear you carry change move speed, jump height, sprint and fall damage; fitness changes how long you can sprint, weapon sway and recoil recovery. A character sheet shows the numbers. In the classic modes the effect is scaled toward neutral so matches stay fair.
+- **36 guns** (up from 13): pistols Glock-18, USP-S, P250, Nambu-9, Five-SeveN, Tec-9, CZ75-Auto, Desert Eagle, R8 Revolver; SMGs MAC-10, MP9, MP7, UMP-45, MP5, PP-Bizon, P90; shotguns Pump Shotgun, Sawed-Off, MAG-7, XM1014; rifles Galil, FAMAS, G36C, Howa Type 89, AK-47, M4A1, SG 553, AUG, SCAR-H; snipers SSG 08, Mk14 EBR, AWP, G3SG1; LMGs Negev, M249, PKM. Every gun has its own damage, falloff, penetration, weight, reload and spray. The v3.0 guns keep their exact v3.0 combat numbers.
+- **Melee**: Knife, Tanto, Hatchet, Wakizashi, Kanabō.
+- **Attachments** in 4 slots, each changing real stats and shown on the model: sights (Red dot, Holographic, Prism 3x, Long scope 6x), muzzles (Suppressor, Compensator, Muzzle brake, Choke), grips (Vertical grip, Angled grip, Laser module, Bipod), magazines (Extended mag, Fast mag, Drum). Which ones fit depends on the gun class. Set them in Loadout.
+- **Grenades**: HE, flashbang, smoke and molotov (4 cycles through the ones you carry).
+- **Lean and aim down sights**: Z / X lean, right-click aims down sights (hold or toggle in Settings), V sprints. Hit zones (head, torso, arms, legs) with armour.
+- **Story campaign "Red Autumn"** (original plot), 3 chapters and 10 missions with in-engine briefing cutscenes, three difficulties (Recruit, Operator, Veteran) and checkpoints. Chapter 1 *Red Lilies*: Akamachi Morning (hostage rescue), Ofisu Lockdown (defuse under time), Last Train (hold position), The Viper (elite squad and boss). Chapter 2 *Iron Harbour*: Kurogane Night (stealth infiltration, played at night), Dustline Convoy (escort), Minato Hostages (hostage rescue). Chapter 3 *White Shrine*: Mirador Palace (defuse under time), Mountain Road (hold position), Thunder at Yamadera (boss fight).
+- **Career mode**: start with a Glock-18, the knife, no armour, 150 credits and an unfit body, then climb four leagues (Back-Alley Scraps, Local League, Regional Circuit, Pro Tour). Win matches for credits, buy guns, attachments, armour and helmets at the armory, train (cardio, shooting range, bulk, cut weight), heal injuries that carry over between matches, and optionally play with permadeath. **Career credits are in-game only: there is no real money, nothing can be bought with money, and nothing is ever cashed out.**
+- **Two new maps**, 9 in total: **de_yamadera** (mountain temple: shrine terrace, bell tower) and **de_minato** (harbour at dusk: container yard, warehouse catwalk). Every map now has its own fog, sun, sky and fill light.
+- **Emotes**: T then 1-5 (wave, salute, bow, cheer, taunt), seen in third person.
+- **Online sync**: in multiplayer your operator's look, your weapon attachments, melee weapon, pistol choice and emotes show for everyone.
+### Changed
+- Weapon numbers moved to `arsenal.js`, operators to `operators.js`, the campaign to `story.js`, career rules to `career.js`; all four are plain data plus small pure functions that the Node tests load.
+- Missions can set their own lighting; Kurogane Night now plays under moonlight with a starry sky instead of daylight.
+### Fixed / carried over
+- **v3.0 saves carry over**: settings, stats, credits, every skin with its float and seed, equipped skins, level and XP are kept. Story and career progress start fresh in their own save slots.
+### Tests
+- `node tests/run.js`: 42 checks on the arsenal, attachments, operators and body stats, maps (incl. flood fill from spawns to both sites on the new maps), story data, career economy and save/load.
+### Known limits
+- Bots don't use every v4 feature: they don't lean, and the only grenade they throw is the HE (Support bots in the classic modes, some story enemies).
+- Career, story, operators and levels are stored in your browser (localStorage), not on a server.
+- Online play still depends on the public PeerJS broker and direct WebRTC connections (see v3.0 limits).
+- The PS2 look is a post-process and asset style, not an emulation of the PS2's hardware.
+
 ## v3.0.0 (2026-12-17)
 ### Added
 - **Multiplayer (peer-to-peer).** Main menu > Multiplayer. Host a game to get a 5-letter room code and an invite link (`?join=CODE`); friends join from the link or by typing the code. Up to 10 players, bots fill the empty slots, each player picks a team, the host picks map, mode, length and bot difficulty. Works in Bomb Defusal and Deathmatch. The host's browser runs the match; clients send their inputs and shots, predict their own movement and see everyone else smoothly interpolated (100 ms behind). Names, pings (scoreboard and lobby) and every player's equipped skins sync. A friend can join a running match and takes over a bot (in Bomb Defusal they spawn next round). If a client leaves, a bot takes their place; if the host leaves, everyone gets a message and goes back to the menu.

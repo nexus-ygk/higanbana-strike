@@ -1,4 +1,4 @@
-// Higanbana Strike v3.0: map definitions (v3.0 adds de_tetsudo) (v1.3 format for the first three maps, ASCII grids for the v2.0 maps). Grid of S=3 m cells (x east, z south); WALL unless carved.
+// Higanbana Strike v4.0: map definitions (v4.0 adds de_yamadera and de_minato, fog/light themes and more props; v3.0 added de_tetsudo) (v1.3 format for the first three maps, ASCII grids for the v2.0 maps). Grid of S=3 m cells (x east, z south); WALL unless carved.
 // carve: open floor rects [x0,z0,x1,z1]; walls/crates: single cells; sites/spawn: cell rects.
 // wp: waypoint areas bots pick at random on the way to a site (side 'A', 'B' or 'M' = mid, usable for either).
 // ctHold: areas CT bots pick at random to hold (side A/B/M). Dressing lists are visual only (art.js snaps *At entries to the nearest wall face).
@@ -14,8 +14,9 @@ list.higanbana = {
   // stacked crates and half walls on both sites, cars in mid and T spawn
   raise: [[2, 2, 3, 3, 3]], stairs: [[32, 1, 'e', 0, 2.4], [2, 4, 'n', 0, 1.2]],
   decks: [[33, 1, 34, 4, 2.4], [1, 1, 3, 1, 2.4]],
-  boxes: [[17.5, 18, 'car', 1.5708, 0x8a2a20], [20.5, 24.5, 'car', 0, 0xd8d0c0], [29.5, 4.5, 'cratestack'], [29.6, 1.6, 'crate2l', 0], [30.5, 6.55, 'wallseg', 0],
+  boxes: [/* v4.0 */ [34.3, 6.4, 'crate2l', 0], [23.4, 27.6, 'pallet'], [16.4, 7.5, 'lantern'], [1.6, 7.4, 'cratestack'], [17.5, 18, 'car', 1.5708, 0x8a2a20], [20.5, 24.5, 'car', 0, 0xd8d0c0], [29.5, 4.5, 'cratestack'], [29.6, 1.6, 'crate2l', 0], [30.5, 6.55, 'wallseg', 0],
     [7.6, 1.6, 'crate2l', 3.1416], [5.5, 5.5, 'crate'], [3.5, 6.6, 'wallseg', 0], [17.6, 15.5, 'crate2l', 1.5708], [31.5, 13.5, 'crate'], [3.4, 15.4, 'crate2l', 1.5708], [22.5, 11.5, 'wallseg', 1.5708]],
+  theme: { fog: [0xe9d7b8, 60, 230], sun: [0xffe2b4, 2.45], hemi: [0xd2e6ff, 0xa88a62, 1.25] },
   id: 'higanbana', name: 'de_higanbana', tag: 'the original · lily courtyards', gw: 36, gh: 30,
   carve: [[14, 1, 21, 5], [24, 1, 34, 7], [1, 1, 10, 7], [21, 3, 24, 4], [10, 3, 14, 4], [16, 5, 19, 21], [19, 11, 26, 12], [25, 7, 26, 11],
     [30, 8, 33, 21], [24, 20, 33, 22], [12, 22, 24, 28], [2, 8, 5, 18], [2, 17, 13, 19], [12, 19, 14, 22]],
@@ -47,10 +48,10 @@ list.dustline = {
   // stacked crates and half walls on both sites, a car on long A and a container outside long
   raise: [[2, 5, 3, 6, 4]], stairs: [[37, 8, 'n', 0, 2.4], [4, 6, 'w', 0, 1.6]],
   decks: [[37, 4, 38, 7, 2.4], [2, 3, 3, 4, 2.8]],
-  boxes: [[36, 20, 'car', 1.5708, 0x3a5a8a], [30, 27.5, 'container', 0, 0xa33a2a], [31.6, 1.6, 'crate2l', 0], [34.5, 8.5, 'crate'], [33.5, 5.5, 'wallseg', 1.5708],
+  boxes: [/* v4.0 */ [38.3, 1.6, 'cratestack'], [23.4, 3.6, 'lantern'], [2.6, 9.4, 'pallet'], [38.3, 25.4, 'crate2l', 3.1416], [36, 20, 'car', 1.5708, 0x3a5a8a], [30, 27.5, 'container', 0, 0xa33a2a], [31.6, 1.6, 'crate2l', 0], [34.5, 8.5, 'crate'], [33.5, 5.5, 'wallseg', 1.5708],
     [9.6, 1.6, 'crate2l', 3.1416], [6.5, 7.5, 'crate'], [4.5, 9.6, 'wallseg', 0], [20.4, 16.5, 'crate2l', 1.5708], [36.5, 14.5, 'crate']],
   id: 'dustline', name: 'de_dustline', tag: 'long doors · catwalk · tunnels', gw: 40, gh: 34,
-  theme: { wall: 0xfff1da, ground: 0xfff4e0, sand: 0xffeed4, trim: 0xffe8c8 },
+  theme: { fog: [0xf0dcb4, 55, 220], sun: [0xffe6b8, 2.5], hemi: [0xd8e8ff, 0xb89a6a, 1.25], wall: 0xfff1da, ground: 0xfff4e0, sand: 0xffeed4, trim: 0xffe8c8 },
   carve: [
     [15, 3, 24, 8],            // CT spawn
     [28, 1, 38, 10],           // A site
@@ -96,10 +97,10 @@ list.mirador = {
   // B ledge (1.2 m) with a deck above it (jump up), stacked crates and half walls on both sites, a car in mid
   raise: [[34, 2, 35, 3, 4], [2, 4, 3, 5, 3]], stairs: [[34, 4, 'n', 0, 1.6], [4, 5, 'w', 0, 1.2], [37, 10, 'n', 0, 2.4]],
   decks: [[37, 5, 37, 9, 2.4], [2, 2, 3, 3, 2.4]],
-  boxes: [[19.5, 20, 'car', 1.5708, 0xe8e8e8], [29.6, 2.6, 'crate2l', 0], [32.5, 6.5, 'crate'], [30.5, 10.55, 'wallseg', 0],
+  boxes: [/* v4.0 */ [37.3, 10.6, 'crate2l', 3.1416], [2.6, 2.6, 'lantern'], [24.4, 32.4, 'pallet'], [6.6, 26.4, 'cratestack'], [19.5, 20, 'car', 1.5708, 0xe8e8e8], [29.6, 2.6, 'crate2l', 0], [32.5, 6.5, 'crate'], [30.5, 10.55, 'wallseg', 0],
     [8.6, 2.6, 'crate2l', 3.1416], [6.5, 9.5, 'crate'], [10.6, 6.5, 'wallseg', 1.5708], [19.4, 13.5, 'crate2l', 1.5708], [32.5, 21.5, 'crate']],
   id: 'mirador', name: 'de_mirador', tag: 'palace · window · apartments', gw: 40, gh: 34,
-  theme: { wall: 0xf4ecff, ground: 0xf6f0ea, sand: 0xfbf1e4, trim: 0xf0e6ff },
+  theme: { fog: [0xe8d8d0, 55, 220], sun: [0xffe0c8, 2.3], hemi: [0xe0e4ff, 0xa89080, 1.2], wall: 0xf4ecff, ground: 0xf6f0ea, sand: 0xfbf1e4, trim: 0xf0e6ff },
   carve: [
     [16, 1, 24, 5],            // CT spawn
     [27, 2, 37, 11],           // A site
@@ -147,7 +148,7 @@ list.mirador = {
 // ---------------------------------------------------------------- de_kurogane: docks warehouse (A, catwalks) and container yard (B)
 list.kurogane = {
   id: 'kurogane', name: 'de_kurogane', tag: 'warehouse catwalks · container yard', gw: 40, gh: 34, wallH: 6.5,
-  theme: { wallTex: 'brick', groundTex: 'asphalt', platTex: 'grate', wall: 0xffffff, ground: 0xffffff, sand: 0x9a958c, trim: 0xd8d2c8, stairTex: 'metal' },
+  theme: { fog: [0xb8b4ac, 40, 190], sun: [0xfff0dc, 1.9], hemi: [0xc8d0dc, 0x6a6258, 1.15], wallTex: 'brick', groundTex: 'asphalt', platTex: 'grate', wall: 0xffffff, ground: 0xffffff, sand: 0x9a958c, trim: 0xd8d2c8, stairTex: 'metal' },
   ascii: [
     '########################################',
     '##BBBBBBBBBBB##CCCCCCCCCC##AAAAAAAAAAAA#',
@@ -187,7 +188,7 @@ list.kurogane = {
   // v2.1: the warehouse catwalks are real decks (walk under them); stacked crates next to the containers make a climb route
   stairs: [[38, 10, 'n', 0, 2.4], [2, 7, 'n', 0, 2.4], [31, 15, 'w', 0, 1.2], [18, 16, 'n', 0, 0.8]],
   decks: [[30, 1, 38, 1, 2.4], [38, 2, 38, 9, 2.4], [2, 4, 3, 6, 2.4]],
-  boxes: [[7, 4.5, 'container', 0, 0x2f6f8f], [9.5, 8, 'container', 1.5708, 0xa33a2a], [4, 9.4, 'container', 0, 0xc8a030], [7, 1.6, 'container', 0, 0x4a7a3a],
+  boxes: [/* v4.0 */ [38.3, 12.4, 'cratestack'], [12.3, 1.6, 'pallet'], [21.4, 24.6, 'crate'], [38.3, 22.4, 'crate2l', 3.1416], [7, 4.5, 'container', 0, 0x2f6f8f], [9.5, 8, 'container', 1.5708, 0xa33a2a], [4, 9.4, 'container', 0, 0xc8a030], [7, 1.6, 'container', 0, 0x4a7a3a],
     [31, 7.2, 'container', 0, 0x3a6a8a], [34.6, 3.6, 'cratestack'], [29.3, 9.4, 'pallet'], [27.7, 5.5, 'shelf', 1.5708], [27.7, 2.6, 'shelf', 1.5708], [35.5, 6.5, 'pillar'], [31.5, 11.2, 'pillar'],
     [35.5, 18.5, 'truck', 1.5708, 0xd8d8d0], [31.5, 20.8, 'car', 0, 0xb03030], [19.6, 22.5, 'car', 1.5708, 0x3050a0], [17, 29.6, 'car', 0, 0xe8e8e8], [10.5, 27.4, 'forklift', 0],
     [33.8, 15.6, 'pallet'], [21.4, 6.6, 'pallet'], [5.2, 15.5, 'cratestack'], [24.5, 24.6, 'pallet'],
@@ -209,7 +210,7 @@ list.kurogane = {
 // ---------------------------------------------------------------- de_akamachi: red spider lily town (shrine A on terraces, market B, hump bridge mid)
 list.akamachi = {
   id: 'akamachi', name: 'de_akamachi', tag: 'shrine terraces · lily market · hump bridge', gw: 40, gh: 34, wallH: 6,
-  theme: { wallTex: 'plasterjp', groundTex: 'pavers', platTex: 'stone', stairTex: 'wood', arch: 'torii', leaf: 0xf2a6c4, wall: 0xffffff, ground: 0xffffff, sand: 0x8a8070, trim: 0x3a2418 },
+  theme: { fog: [0xf0d8d0, 45, 200], sun: [0xffdcc0, 2.3], hemi: [0xe8e0f0, 0x9a7a6a, 1.2], wallTex: 'plasterjp', groundTex: 'pavers', platTex: 'stone', stairTex: 'wood', arch: 'torii', leaf: 0xf2a6c4, wall: 0xffffff, ground: 0xffffff, sand: 0x8a8070, trim: 0x3a2418 },
   ascii: [
     '########################################',
     '##...........###CCCCCCCC###22224444442##',
@@ -249,7 +250,7 @@ list.akamachi = {
   // v2.1: the market balcony over B is a deck (walk under it); crates and half walls on the shrine terraces
   stairs: [[5, 3, 'w', 0, 2.4]],
   decks: [[2, 1, 4, 4, 2.4]],
-  boxes: [[33.3, 13.5, 'lantern'], [36.7, 13.5, 'lantern'], [33.3, 19.5, 'lantern'], [36.7, 19.5, 'lantern'], [28.5, 2.5, 'lantern'], [28.5, 9.3, 'lantern'],
+  boxes: [/* v4.0 */ [12.3, 9.5, 'lantern'], [25.4, 32.4, 'lantern'], [3.6, 27.4, 'pallet'], [33.3, 13.5, 'lantern'], [36.7, 13.5, 'lantern'], [33.3, 19.5, 'lantern'], [36.7, 19.5, 'lantern'], [28.5, 2.5, 'lantern'], [28.5, 9.3, 'lantern'],
     [7, 2.2, 'stall', 0, 0xc8102e], [10.5, 4.6, 'stall', 0, 0x2d4f8a], [3.5, 7.5, 'stall', 1.5708, 0x8a5a2d], [9.6, 9.4, 'stall', 0, 0xc8102e],
     [21.4, 7, 'vending'], [17.6, 24.5, 'vending'], [30.5, 24.5, 'car', 0, 0xf2f2ee], [12, 27.2, 'cart'], [24.4, 12.6, 'cart'],
     [33.5, 6, 'lantern'], [36.5, 6, 'lantern'], [4.6, 23.5, 'cratestack'],
@@ -274,7 +275,7 @@ list.akamachi = {
 // ---------------------------------------------------------------- de_ofisu: open-roof office block (A open-plan office, B atrium with mezzanine)
 list.ofisu = {
   id: 'ofisu', name: 'de_ofisu', tag: 'open-plan office · atrium mezzanine', gw: 40, gh: 34, wallH: 6.5, ceil: 6.0,
-  theme: { wallTex: 'office', groundTex: 'carpet', platTex: 'concrete', stairTex: 'concrete', wall: 0xffffff, ground: 0xffffff, sand: 0x8c8c8c, trim: 0xdedede, noDrift: true },
+  theme: { fog: [0xd8d8d4, 40, 170], sun: [0xfff4e8, 2.1], hemi: [0xe8eef4, 0x8a8a84, 1.25], wallTex: 'office', groundTex: 'carpet', platTex: 'concrete', stairTex: 'concrete', wall: 0xffffff, ground: 0xffffff, sand: 0x8c8c8c, trim: 0xdedede, noDrift: true },
   ascii: [
     '########################################',
     '##...........###CCCCCCCC##............##',
@@ -314,7 +315,7 @@ list.ofisu = {
   // v2.1: a ceiling over the whole block, the atrium mezzanine is a deck (walk under it), storage crates and partitions on A
   stairs: [[2, 4, 'n', 0, 1.4], [2, 3, 'n', 1.4, 2.8], [34, 10, 'e', 0, 1.6]],
   decks: [[2, 1, 12, 2, 2.8, 'stone']],
-  boxes: [[28, 6.5, 'desk', 0], [31, 6.5, 'desk', 0], [34, 6.5, 'desk', 0], [28, 9.5, 'desk', 0], [31, 9.5, 'desk', 0], [28.5, 1.6, 'shelf', 0], [33, 1.6, 'shelf', 0],
+  boxes: [/* v4.0 */ [37.3, 11.6, 'crate2l', 3.1416, null, 1.6], [2.6, 11.4, 'sofa', 0], [25.4, 28.6, 'vending'], [33.4, 25.4, 'desk', 0], [28, 6.5, 'desk', 0], [31, 6.5, 'desk', 0], [34, 6.5, 'desk', 0], [28, 9.5, 'desk', 0], [31, 9.5, 'desk', 0], [28.5, 1.6, 'shelf', 0], [33, 1.6, 'shelf', 0],
     [29.5, 8, 'cubicle', 0], [32.5, 8, 'cubicle', 0], [29.5, 5, 'cubicle', 0], [36.4, 2.4, 'vending', 1.5708],
     [5, 6, 'pillar'], [9, 6, 'pillar'], [5, 10, 'pillar'], [9, 10, 'pillar'], [7, 8.3, 'sofa', 0], [11.4, 5, 'desk', 1.5708], [3.4, 8, 'planterbox'],
     [21.4, 11, 'vending'], [18.6, 24, 'vending', 0], [15, 21.6, 'sofa', 0], [10, 20.6, 'desk', 0], [31.5, 15, 'pillar'], [26.6, 24, 'cratestack'], [21, 30.5, 'car', 0, 0x2a2a30], [16.5, 29.6, 'car', 0, 0x8a1020],
@@ -338,7 +339,7 @@ list.ofisu = {
 // footbridge (2.8 m) crosses mid with stairs at both ends. The long A corridor has a raised hump; T spawn has a loading dock.
 list.tetsudo = {
   id: 'tetsudo', name: 'de_tetsudo', tag: 'rail yard · station platform · footbridge', gw: 40, gh: 34, wallH: 6,
-  theme: { wallTex: 'brick', groundTex: 'asphalt', platTex: 'stone', stairTex: 'metal', wall: 0xfff6ee, ground: 0xffffff, sand: 0x8c8880, trim: 0xd0c8bc, leaf: 0x5a7a3a },
+  theme: { fog: [0xd8ccbc, 45, 200], sun: [0xffd8a8, 2.2], hemi: [0xd0dcec, 0x8a7a64, 1.2], wallTex: 'brick', groundTex: 'asphalt', platTex: 'stone', stairTex: 'metal', wall: 0xfff6ee, ground: 0xffffff, sand: 0x8c8880, trim: 0xd0c8bc, leaf: 0x5a7a3a },
   ascii: [
     '########################################',
     '##BBBBBBBBBBB##CCCCCCCCCC##AAAAAAA3333##',
@@ -377,7 +378,7 @@ list.tetsudo = {
   ],
   stairs: [[34, 8, 'n', 0, 1.2], [33, 3, 'e', 0, 1.2], [5, 2, 'w', 0, 2.4], [16, 15, 'e', 0, 2.8], [23, 15, 'w', 0, 2.8], [18, 31, 'w', 0, 0.8]],
   decks: [[2, 1, 4, 3, 2.4], [17, 15, 22, 15, 2.8]],
-  boxes: [[30, 4.0, 'container', 1.5708, 0x3a6a4a], [30, 9.3, 'container', 1.5708, 0x8a3a2a], [29.2, 4, 'crate2l', 0], [28.4, 7.6, 'pallet'],
+  boxes: [/* v4.0 */ [2.6, 9.4, 'cratestack'], [3.6, 16.4, 'pallet'], [34.4, 29.4, 'crate2l', 1.5708], [21.4, 2.6, 'lantern'], [30, 4.0, 'container', 1.5708, 0x3a6a4a], [30, 9.3, 'container', 1.5708, 0x8a3a2a], [29.2, 4, 'crate2l', 0], [28.4, 7.6, 'pallet'],
     [36.5, 5.5, 'crate', 0, null, 1.2], [34.4, 5.2, 'wallseg', 1.5708, null, 1.2], [36.4, 1.6, 'vending', 0, null, 1.2], [36.6, 9.5, 'cratestack'],
     [8.5, 4.0, 'truck', 0, 0x2a2e34], [10.5, 8.0, 'cratestack'], [6.5, 7.0, 'crate2l', 0], [11.5, 1.8, 'wallseg', 0], [4, 8.5, 'pallet'], [2.6, 6.5, 'shelf', 1.5708],
     [16.6, 2.6, 'pallet'], [23.4, 3.4, 'crate'], [4.5, 22, 'forklift', 1.5708], [21.5, 31.5, 'container', 0, 0xa33a2a], [32.5, 26, 'car', 1.5708, 0xd8d0c0],
@@ -396,6 +397,137 @@ list.tetsudo = {
   bannerAt: [[20, 0.5], [17.9, 11], [21.9, 20], [30.9, 20], [2.9, 18], [13.9, 30], [26.5, 0.5], [12.5, 10.5]]
 };
 
+// ---------------------------------------------------------------- v4.0 de_yamadera: mountain temple. A is the shrine terrace (1.6 m up, two ramps and a
+// broad stair), with a pagoda platform above it; B is the bell courtyard with a bell-tower deck; mid climbs over a stone drum bridge.
+list.yamadera = {
+  id: 'yamadera', name: 'de_yamadera', tag: 'mountain temple · shrine terrace · bell tower', gw: 40, gh: 34, wallH: 6.5,
+  theme: { wallTex: 'plasterjp', groundTex: 'pavers', platTex: 'stone', stairTex: 'wood', arch: 'torii', leaf: 0xd2602a, wall: 0xf4efe6, ground: 0xe8e2d8, sand: 0x7a7468, trim: 0x3a2418,
+    fog: [0xb8bcc4, 28, 150], sun: [0xffd8b0, 2.1], hemi: [0xc8d6ea, 0x6a5a4a, 1.15], sky: [0x5a7090, 0xa8b8c8, 0xd8d4cc] },
+  ascii: [
+    '########################################',
+    '##..........####CCCCCCCC####44444444444#',
+    '##..........####CCCCCCCC####44444444444#',
+    '##..xx..........CCCCCCCC123444444444444#',
+    '##..............CCCCCCCC123444444444444#',
+    '##..........######....##12344444###4444#',
+    '##..........######....######4444###4444#',
+    '##.......x..######....######44444444444#',
+    '##..........######.x....123444444444444#',
+    '##..........######......123444444444444#',
+    '##..........######....######44444444444#',
+    '###....###########....#########333333###',
+    '###....###########1111#########222222###',
+    '###....###########2222#########111111###',
+    '###....###########3333#########.......##',
+    '###....###########3333#########.......##',
+    '###.x..###########2222#########.......##',
+    '###....###########1111#########.......##',
+    '###....###########....#########..x....##',
+    '###...................................##',
+    '###...................................##',
+    '###....###########....#########.......##',
+    '###....###########....####.........x..##',
+    '###....#.....#####....####..x.........##',
+    '###....#..x..#####....####............##',
+    '###....#.....#####..x.####............##',
+    '###...........####....####....##########',
+    '###...........####....####....##########',
+    '###...........TTTTTTTTTTTT##############',
+    '##############TTTTTTTTTxTT##############',
+    '##############TTxTTTTTTTTT##############',
+    '##############TTTTTTTTTTTT##############',
+    '##############TTTTTTTTTTTT##############',
+    '########################################',
+  ],
+  sites: { A: R(28, 1, 38, 10), B: R(2, 1, 11, 10) }, spawn: null,
+  stairs: [[5, 2, 'w', 0, 2.6], [36, 3, 'n', 1.6, 4.0]],
+  decks: [[2, 1, 4, 3, 2.6], [36, 1, 38, 2, 4.0]],
+  boxes: [[30.5, 3.5, 'crate2l', 0, null, 1.6], [36.5, 8.5, 'crate', 0, null, 1.6], [29.6, 8.6, 'wallseg', 1.5708, null, 1.6], [31.5, 1.6, 'lantern', 0, null, 1.6], [37.4, 6.4, 'lantern', 0, null, 1.6],
+    [8.5, 2.6, 'lantern'], [10.6, 9.4, 'cratestack'], [7.5, 5.5, 'wallseg', 0], [3.6, 8.4, 'cart', 1.5708],
+    [33, 15.5, 'lantern'], [36, 15.5, 'lantern'], [34.5, 20.5, 'cratestack'], [32.6, 24.4, 'crate2l', 0], [27.6, 21, 'cart', 0],
+    [19.5, 6.4, 'lantern'], [20.5, 22.5, 'crate'], [4.6, 13.5, 'crate2l', 1.5708], [12.5, 27.5, 'cart', 0], [24.4, 29.6, 'cratestack'], [15.5, 28.6, 'lantern'],
+    [9.5, 19.4, 'wallseg', 0], [26.5, 19.6, 'wallseg', 0]],
+  wp: [{ side: 'A', r: R(31, 14, 37, 20) }, { side: 'A', r: R(26, 22, 30, 25) }, { side: 'A', r: R(22, 19, 30, 20) }, { side: 'A', r: R(22, 8, 23, 9) },
+    { side: 'M', r: R(18, 18, 21, 26) }, { side: 'M', r: R(18, 5, 21, 11) }, { side: 'B', r: R(3, 11, 6, 18) }, { side: 'B', r: R(3, 19, 6, 25) }, { side: 'B', r: R(7, 19, 17, 20) }, { side: 'B', r: R(12, 3, 15, 4) }],
+  ctHold: [{ side: 'A', r: R(28, 1, 38, 10) }, { side: 'A', r: R(28, 8, 31, 10) }, { side: 'A', r: R(31, 11, 36, 11) }, { side: 'A', r: R(24, 3, 27, 5) },
+    { side: 'B', r: R(2, 1, 11, 10) }, { side: 'B', r: R(2, 1, 4, 3) }, { side: 'B', r: R(12, 3, 14, 4) }, { side: 'B', r: R(3, 11, 6, 12) }, { side: 'M', r: R(18, 5, 21, 9) }, { side: 'M', r: R(18, 13, 21, 15) }],
+  floors: [[2, 1, 11, 10, 7], [16, 1, 23, 4, 7], [14, 28, 25, 32, 2]],
+  signAt: [['A', 0, 33.5, 13.6], ['B', 0, 7, 10.6], ['A', 1, 23, 7.6], ['B', -1, 4.5, 11.6], ['A', 0, 30, 19.4]],
+  archAt: [[33, 14, 'x'], [19, 5, 'x'], [4, 11, 'x'], [19, 18, 'x'], [27, 26, 'x']],
+  doorAt: [[1.5, 6], [39, 16], [26, 28.5]],
+  awningAt: [[20, 0.5], [8, 0.5]],
+  barrels: [[11.4, 1.4], [22.6, 9.6], [37.4, 24.4], [13.4, 26.4], [6.6, 26.6]],
+  sandbags: [[19.5, 10.6, 0]],
+  trees: [[2.6, 9.6], [11.3, 1.5], [31.5, 23.5], [3.5, 26.5], [25.5, 31.5], [37.5, 14.6], [17.5, 26.5], [29.5, 9.5]],
+  planters: [[16.4, 4.6], [23.6, 4.6], [30.6, 13.4], [36.4, 13.4], [8.6, 23.4]],
+  bannerAt: [[20, 0.5], [17.9, 9], [21.9, 21], [37.9, 18], [2.9, 18], [13.9, 30], [28, 1.5], [9, 0.5]]
+};
+
+// ---------------------------------------------------------------- v4.0 de_minato: harbour at dusk. Both sites sit west near CT: A is the container yard with
+// a dockmaster's office deck, B the raised quay. T comes from the east along the north lane, through the warehouse (catwalk) or along the pier.
+list.minato = {
+  id: 'minato', name: 'de_minato', tag: 'harbour at dusk · container yard · warehouse catwalk', gw: 40, gh: 34, wallH: 7,
+  theme: { wallTex: 'concrete', groundTex: 'asphalt', platTex: 'grate', stairTex: 'metal', wall: 0xe8dccc, ground: 0xc8bcb0, sand: 0x6a6460, trim: 0xb8a890,
+    fog: [0xc89a78, 30, 165], sun: [0xffa860, 1.9], hemi: [0xb8a8c8, 0x6a4a3a, 1.05], sky: [0x3a3a6a, 0xd88a6a, 0xf0b088] },
+  ascii: [
+    '########################################',
+    '##...........###########################',
+    '##....................................##',
+    '##......................x.............##',
+    '##....................................##',
+    '##....................................##',
+    '##.......xx..####..##############..x..##',
+    '##...........####..##############.....##',
+    '##...........####..##############.....##',
+    '##...........####..##############.....##',
+    '###...###########..##############.....##',
+    '###...###########..##############.....##',
+    '###...#######..............######.....##',
+    '###...#######..............######TTTTT##',
+    '##CCCCC######..........x...######TTTTT##',
+    '##CCCCC..........................TTTTT##',
+    '##CCCCC...........####...........TTTTT##',
+    '##CCCCC...........####...........TTTTT##',
+    '##CCCCC######..............######TTTTT##',
+    '##CCCCC######...x..........######TTTTT##',
+    '###...#######..............######TTTTT##',
+    '###...#######..............######.....##',
+    '###...###############..##########.....##',
+    '###...###############..##########.....##',
+    '##...........########..##########.....##',
+    '##...........########..##########..x..##',
+    '##..x........########..##########.....##',
+    '##...........########..##########.....##',
+    '##....................................##',
+    '##11111111111.........................##',
+    '##22222222222..x............x.........##',
+    '##22222222222.........................##',
+    '##22222222222###########################',
+    '########################################',
+  ],
+  sites: { A: R(2, 1, 12, 9), B: R(2, 24, 12, 32) }, spawn: null,
+  stairs: [[6, 2, 'w', 0, 2.8], [14, 14, 'n', 0, 3.0]],
+  decks: [[2, 1, 5, 4, 2.8], [13, 12, 26, 13, 3.0]],
+  boxes: [[9.5, 2.0, 'container', 0, 0x2a6a8a], [9.5, 8.2, 'container', 0, 0xa33a2a], [3.6, 6.8, 'cratestack'], [6.5, 5.5, 'pallet'],
+    [5.5, 26.0, 'container', 0, 0xc8a040], [10, 26.5, 'crate2l', 1.5708], [8.5, 31.0, 'cratestack', 0, null, 0.8], [3.5, 31.2, 'pallet', 0, null, 0.8],
+    [20.5, 3.6, 'container', 0, 0x3a5a3a], [28.5, 2.6, 'container', 0, 0x8a2a20], [30.5, 4.8, 'forklift', 0],
+    [16, 18.5, 'shelf', 0], [24, 18.5, 'shelf', 0], [22.5, 14.8, 'pallet'], [15.6, 15.5, 'crate'], [25.5, 20.4, 'crate2l', 0],
+    [18.5, 29.5, 'container', 0, 0x6a6a72], [27.5, 29.2, 'truck', 0, 0x2a2e34], [35.5, 9.5, 'cratestack'], [35.5, 23.5, 'crate2l', 1.5708],
+    [29.5, 16.0, 'wallseg', 1.5708], [10.5, 16.0, 'wallseg', 1.5708], [3.5, 11.5, 'pillar']],
+  wp: [{ side: 'A', r: R(13, 2, 20, 5) }, { side: 'A', r: R(24, 2, 32, 5) }, { side: 'A', r: R(17, 6, 18, 11) }, { side: 'A', r: R(3, 10, 5, 12) },
+    { side: 'M', r: R(14, 14, 17, 20) }, { side: 'M', r: R(22, 14, 26, 20) }, { side: 'B', r: R(13, 28, 20, 31) }, { side: 'B', r: R(24, 28, 32, 31) }, { side: 'B', r: R(21, 22, 22, 27) }, { side: 'B', r: R(3, 21, 5, 23) }],
+  ctHold: [{ side: 'A', r: R(2, 1, 12, 9) }, { side: 'A', r: R(2, 1, 5, 4) }, { side: 'A', r: R(10, 3, 12, 5) }, { side: 'A', r: R(3, 10, 5, 11) },
+    { side: 'B', r: R(2, 24, 12, 32) }, { side: 'B', r: R(9, 29, 12, 32) }, { side: 'B', r: R(3, 22, 5, 23) }, { side: 'M', r: R(8, 15, 12, 17) }, { side: 'M', r: R(13, 12, 17, 13) }],
+  floors: [[2, 1, 12, 9, 4], [2, 24, 12, 32, 5], [13, 12, 26, 21, 5]],
+  signAt: [['A', 0, 7, 9.6], ['B', 0, 7, 23.4], ['A', -1, 14.5, 5.6], ['B', -1, 14.5, 27.4]],
+  doorAt: [[33.5, 12.5], [27, 15.5], [12.5, 16]],
+  awningAt: [[30, 1.5]],
+  barrels: [[12.4, 1.4], [12.4, 8.6], [32.6, 2.4], [32.6, 31.4], [13.4, 31.6], [26.6, 12.4], [26.6, 21.6], [6.6, 14.4]],
+  sandbags: [[9.5, 14.4, 0], [9.5, 19.6, 0]],
+  trees: [], planters: [[33.6, 13.4], [37.4, 20.6]],
+  bannerAt: [[20, 1.5], [13.1, 16], [26.9, 18], [33, 25]]
+};
+
 
 // v2.0 prop kinds: footprint w (along x before rotation) x d, collision height h (m). Shared by game.js (collision) and art.js (models)
 const KINDS = {
@@ -409,6 +541,6 @@ const KINDS = {
   crate: { w: 1.2, d: 1.2, h: 1.2, mat: 'crate' }, crate2: { w: 1.2, d: 1.2, h: 2.4, mat: 'crate' },
   crate2l: { w: 1.2, d: 1.2, h: 2.4, mat: 'crate', step: { w: 1.2, h: 1.2, off: -1.2 } }, wallseg: { w: 3.0, d: 0.35, h: 1.15, mat: 'stone' }
 };
-const order = ['higanbana', 'dustline', 'mirador', 'kurogane', 'akamachi', 'ofisu', 'tetsudo'];
+const order = ['higanbana', 'dustline', 'mirador', 'kurogane', 'akamachi', 'ofisu', 'tetsudo', 'yamadera', 'minato'];
 window.HGBMaps = { list, order, KINDS, get: (id) => list[id] || list.higanbana };
 })();

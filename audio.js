@@ -74,8 +74,17 @@ const GUN = {
   sg553:  { crack: 2600, body: 720, thump: 94, bd: 0.11, tail: 0.65, tf: 1100, g: 1.05 },
   awp:    { crack: 2000, body: 380, thump: 58, bd: 0.26, tail: 1.6, tf: 700, g: 1.5 }
 };
-function shot(id, pos, own) {
-  if (!AC) return; const P = GUN[id] || GUN.ak47, t = AC.currentTime + 0.002;
+// v4.0: the new guns borrow a profile by class (with their own pitch), and a suppressor turns any gun into the quiet version
+const GUNC = { pistol: 'glock', smg: 'mp5', rifle: 'ak47', sniper: 'awp', shotgun: 'pump', lmg: 'galil' };
+const supCache = {};
+function profile(id, sup) {
+  const A = window.HGBArsenal, w = A && A.W[id]; let P = GUN[id];
+  if (!P && w) { const b = GUN[w.cls === 'pistol' && w.dmg > 60 ? 'deagle' : GUNC[w.cls]] || GUN.ak47, k = 1 + ((w.dmg || 30) - 30) * -0.006; P = GUN[id] = Object.assign({}, b, { crack: b.crack * k, body: b.body * k, thump: b.thump * (w.cls === 'lmg' ? 0.85 : 1), g: b.g * (w.cls === 'lmg' ? 1.1 : 1) }); }
+  P = P || GUN.ak47; if (!sup || P.sup) return P;
+  return supCache[id] || (supCache[id] = Object.assign({}, P, { sup: true, crack: P.crack * 0.6, body: P.body * 0.75, tail: P.tail * 0.25, g: P.g * 0.45, bd: P.bd * 0.7 }));
+}
+function shot(id, pos, own, sup) {
+  if (!AC) return; const P = profile(id, sup), t = AC.currentTime + 0.002;
   const c = chain(own ? null : pos, P.g * (own ? 0.85 : 1), sfx, { ref: 14, lpK: 30, minLp: 420 });
   const far = Math.min(1, c.d / 60), o = c.input;
   if (!P.sup) nz(o, t, 0.03, 'highpass', rv(P.crack, 0.1), 0.7, 0.9 * (1 - far * 0.6), 0.001);
@@ -120,7 +129,7 @@ function bounce(pos) { if (!AC) return; const t = AC.currentTime, c = chain(pos,
 function hit() { if (!AC) return; const t = AC.currentTime; nz(ui, t, 0.05, 'lowpass', 900, 1, 0.55); osc(ui, t, 'sine', 220, 120, 0.05, 0.25); }
 function headshot() { if (!AC) return; const t = AC.currentTime; for (const [f, g, d] of [[2450, 0.25, 0.4], [3720, 0.13, 0.3], [5150, 0.07, 0.2]]) osc(ui, t, 'sine', f, f * 0.995, d, g, 0.001); nz(ui, t, 0.015, 'highpass', 5000, 1, 0.3); }
 function kill(hs) { if (!AC) return; const t = AC.currentTime + (hs ? 0.08 : 0.02); osc(ui, t, 'sine', 660, 660, 0.12, 0.16); osc(ui, t + 0.06, 'sine', 990, 990, 0.2, 0.14); osc(ui, t, 'sine', 110, 55, 0.18, 0.3); }
-function hurt(head) { if (!AC) return; const t = AC.currentTime; osc(sfx, t, 'sine', head ? 300 : 170, 60, 0.12, 0.45); nz(sfx, t, 0.07, 'lowpass', head ? 2500 : 700, 1, 0.45); if (head) osc(sfx, t, 'sine', 3000, 2900, 0.5, 0.06); }
+function hurt(head, pitch) { if (!AC) return; const t = AC.currentTime, vp = pitch || 1; osc(sfx, t, 'sine', (head ? 300 : 170) * vp, 60 * vp, 0.12, 0.45); nz(sfx, t, 0.07, 'lowpass', head ? 2500 : 700, 1, 0.45); if (head) osc(sfx, t, 'sine', 3000, 2900, 0.5, 0.06); }
 // ---------------------------------------------------------------- bomb
 function beep(pos) { if (!AC) return; const t = AC.currentTime, c = chain(pos, 0.45, sfx, { ref: 10, lpK: 40 }); osc(c.input, t, 'sine', 2350, 2350, 0.09, 0.7, 0.002); osc(c.input, t, 'square', 4700, 4700, 0.04, 0.05, 0.002); }
 function plantKey(i, pos) { if (!AC) return; const t = AC.currentTime, c = chain(pos, 0.35, sfx, { ref: 6 }); osc(c.input, t, 'sine', [1320, 1480, 1180, 1560, 1250, 1400, 1660][i % 7], 0, 0.07, 0.5); }
