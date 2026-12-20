@@ -1871,7 +1871,8 @@ function init(ctx) {
     const ad = sm2(VS.ads), sp = VS.spr * (1 - ad), swayK = (st.swayMul || 1) * (1 - ad * 0.7);
     VS.sx += (Math.max(-0.06, Math.min(0.06, st.swayX * 0.5 * swayK)) - VS.sx) * k(14); VS.sy += (Math.max(-0.06, Math.min(0.06, st.swayY * 0.5 * swayK)) - VS.sy) * k(14);
     VS.tilt += ((st.strafe || 0) * 0.05 - VS.tilt) * k(8);
-    const bobA = Math.min(1, st.speed / 6) * (st.onGround ? 1 : 0.15) * (st.ducked ? 0.5 : 1) * (1 - ad * 0.8) * (1 + sp * 0.8);
+    const bobT = Math.min(1, st.speed / 6) * (st.onGround ? 1 : 0.15) * (st.ducked ? 0.5 : 1) * (1 - ad * 0.8) * (1 + sp * 0.8);
+    VS.bobA = (VS.bobA || 0) + (bobT - (VS.bobA || 0)) * k(7); const bobA = VS.bobA; // v4.1: bob amplitude eases in/out (no pop on stairs or landing)
     VS.bob += dt * (st.speed > 0.4 && st.onGround ? 5.5 + st.speed * 0.8 : 0);
     const breathe = Math.sin(st.time * 1.5) * 0.0025 * (st.swayMul || 1), drift = ad > 0.5 ? Math.sin(st.time * 0.9) * 0.0016 * ((st.swayMul || 1) - 0.4) : 0;
     const bx = Math.sin(VS.bob) * 0.014 * bobA + drift, by = -Math.abs(Math.cos(VS.bob)) * 0.012 * bobA + breathe + drift * 0.6;

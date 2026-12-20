@@ -8,9 +8,11 @@ Higanbana Strike: a Counter-Strike: Source style browser FPS by w8eyzzz, with a 
 - **Online:** open the link above in Chrome, Edge or Firefox (needs WebGL). Click the game to capture the mouse.
 - **Offline copy:** go to [Releases](https://github.com/nexus-ygk/higanbana-strike/releases), download the **higanbana-strike-site-vX.Y.Z.zip** asset (or Source code zip) from the latest release, unzip it and serve the folder (for example `python3 -m http.server` then open http://localhost:8000). The first load needs internet once for three.js from unpkg.
 
-Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js`, `arsenal.js`, `operators.js`, `story.js`, `career.js`, `art.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step; PeerJS 1.5.4 from unpkg is loaded only when you go online). All art and sound are procedural (canvas textures, code-built models, WebAudio synthesis; no image or audio files). Changes per version are in [CHANGELOG.md](CHANGELOG.md). Run the data tests with `node tests/run.js`.
+Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js`, `arsenal.js`, `operators.js`, `story.js`, `career.js`, `art.js`, `core.js`, `maps.js`, `game.js` (three.js r159 from unpkg, no build step; PeerJS 1.5.4 from unpkg is loaded only when you go online). All art and sound are procedural (canvas textures, code-built models, WebAudio synthesis; no image or audio files). Changes per version are in [CHANGELOG.md](CHANGELOG.md). Run the data tests with `node tests/run.js`.
 
 ## Controls
+Every key below can be remapped under **Controls** (click an action, press a key; Esc cancels, Delete unbinds). These are the defaults.
+
 | Key | Action |
 |---|---|
 | W A S D | Move |
@@ -25,11 +27,15 @@ Plain static files: `index.html`, `audio.js`, `progress.js`, `net.js`, `skins.js
 | T, then 1-5 | Emote: wave, salute, bow, cheer, taunt |
 | F | Inspect: shows the skin's wear, float and seed (scopes the AWP / SG 553 when the mouse can't be captured) |
 | B | Buy menu (in spawn, during buy time; in Deathmatch in the first 12 s after you spawn). 1-9 and 0 buy guns and armor, - buys an HE grenade, = a defuse kit |
+| N / M | Quick buy: rebuy last round / auto-buy the best rifle, armour, kit and grenades you can afford (no menu needed) |
 | E (hold) | Plant / defuse the bomb |
 | G | Drop the bomb (if you carry it), else your primary |
 | Tab | Scoreboard (shows your teammates' bot roles) |
 | Esc | Pause (Settings, Controls, Inventory, Shop, Market, Stats) |
 | Arrow keys | Look, when the mouse can't be captured (or hold right-click and drag) |
+| Enter | Play (main menu) |
+
+**Feel (v4.1):** the game simulates at a fixed 64 ticks and draws between ticks. Counter-strafe (tap the opposite key) to stop dead; the first shot after you stop goes where the crosshair is. Raw mouse input is on by default (Settings).
 
 ## Modes
 - **Bomb Defusal**: 5v5 rounds. Ts plant the bomb at A or B, CTs stop them or defuse it. Buy each round, halftime side swap, first to 5 or 8 rounds.
@@ -101,6 +107,9 @@ Nine maps. Every map has A and B bomb sites, T and CT spawns with buy zones, pro
 - **Difficulty:** Easy, Normal, Hard (default) and Expert. v2.0 Normal is about as strong as v1.4 Hard; every tier is harder than before. Difficulty sets reaction time, aim spread and how fast aim settles, headshot rate, turn speed and which tactics a bot uses. Bot guns still deal 7% less damage than yours.
 - **Roles / personalities** (one each per team, rest Support): **Rusher** (enters the site first, runs and bunny hops, rarely stops), **Anchor** (holds one site and won't leave it before the plant; on T it guards the bomb), **Lurker** (slow flank of the other site on T; an off-angle, often a high spot, on CT), **Support** (trades the entry and throws an HE into the site on T; the first to rotate on CT).
 - **Tactics:** pre-aim the doorway or corner enemies will come through (and react faster when you walk into it), peek and jiggle-peek, counter-strafe between bursts on Hard+, crouch-spray at range, back off to cover to reload or when hurt (Normal+), turn and move toward footsteps and gunfire, call out a site when they see you or the bomb (rotators run to it, the other site's anchor stays), hold post-plant angles, delay the plant while the site is still contested, and clear the site before defusing unless time is short.
+- **v4.1 human aim:** bots flick onto a new target with a human over- or undershoot and then settle, at a capped turn speed (no snaps); recoil control, reaction and settle time scale with difficulty.
+- **v4.1 utility and lean:** bots smoke, flash, molotov and frag with real throws (site executes, retakes, sounds of a push, the defuse, retreating), and hold or peek angles leaning out from cover.
+- **v4.1 memory and teamwork:** they remember where they last saw or heard each enemy and pre-aim it, check corners on the way, follow their entry fragger to trade, swing to trade a teammate's death, save and force-buy as a team, and your bot teammates call out on the radio.
 - **Navigation:** each map builds a 1 m waypoint graph from its collision when it loads, on two layers (on top of decks and under them), so bots path over every height level with A*. They jump onto boxes and ledges up to 1.3 m and hop, re-path or side-step when something blocks them.
 
 ## Cases, skins, market and credits (fake currency)
@@ -132,6 +141,9 @@ Nine maps. Every map has A and B bomb sites, T and CT spawns with buy zones, pro
 - **Melee:** Knife, Tanto, Hatchet, Wakizashi, Kanabō. **Grenades:** HE, flashbang, smoke, molotov.
 - **Attachments** (Loadout screen; what fits depends on the gun): sights (Red dot, Holographic, Prism 3x, Long scope 6x), muzzles (Suppressor, Compensator, Muzzle brake, Choke), grips (Vertical grip, Angled grip, Laser module, Bipod), magazines (Extended mag, Fast mag, Drum). Each changes real stats (aim speed, recoil, noise, damage falloff, magazine size, reload, weight).
 - Every gun has its own damage, falloff, penetration, weight, reload and spray; the v3.0 guns keep their v3.0 numbers. Bullets go through wooden crates (up to 1.3 m) with less damage. Hits are counted by zone (head, torso, arms, legs) with armour.
+
+## v4.1
+A less clunky game and smarter bots: fixed 64-tick simulation with interpolated rendering, CS:GO-style counter-strafing and first-shot accuracy, raw mouse input, remappable keys, quick buy, shotgun shell reloads, crisper hit markers and camera shake, online client-side prediction with reconciliation; bots with human aim, memory, grenades, leaning, trading and team economy. Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## v4.0
 PS2 look, operators and the operator creator with body stats, 36 guns with attachments, four grenade types, lean and aim down sights, the Red Autumn story campaign, Career mode, de_yamadera and de_minato, emotes and online sync of operators, attachments and emotes. v3.0 saves carry over. Details in [CHANGELOG.md](CHANGELOG.md).

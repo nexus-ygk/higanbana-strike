@@ -1,5 +1,38 @@
 # Changelog
 
+## v4.1.0 (2026-12-19)
+Feel and bots: a less clunky game and smarter, more human bots.
+### Changed: feel
+- **Fixed 64-tick simulation with interpolated rendering.** Rounds, players, bots and grenades all step at a fixed 64 Hz (like a CS server); the camera and every character are drawn between the last two ticks, so motion is smooth at any frame rate and the game plays the same at 30, 60 or 144 fps.
+- **Movement** uses CS:GO ground values (friction 5.2, stop speed 80, accelerate 5.5): counter-strafing (tap the opposite key) stops you in under 0.1 s, and the **first shot after you stop is accurate** (about 0.15x the gun's base spread). Air strafing, bhop and crouch-jumps work as before. You now stay on the ground walking down stairs (no more airborne spread or camera hop on each step), the camera eases up steps instead of popping, and you still step up and slide along walls.
+- **Mouse:** raw input (pointer lock with OS acceleration off, where the browser supports it; on by default, switch in Settings), no smoothing, and the occasional huge jump some browsers send right after capture is ignored. A click on a semi-auto gun slightly early now fires as soon as the gun is ready instead of being lost.
+- **Weapons:** recoil patterns are deterministic and recover after you stop firing (pattern maths moved to `core.js` and unit-tested); spread still grows with movement and air time. Draw time depends on the gun (pistols 0.3 s, rifles 0.45 s, snipers and LMGs ~0.65 s). Shotguns load shell by shell and firing interrupts the reload. Hit markers are bigger, and turn red on kills.
+- **Camera shake:** a short spring kick when you're hit (your aim moves less than before), and smooth shake from blasts instead of random jitter. Viewmodel bob fades in and out instead of popping on stairs and landings.
+- **Keybinds:** every action can be remapped (Controls screen: click an action, press a key; Esc cancels, Delete unbinds; a key already in use moves to the new action). Saved with your settings.
+- **Quick buy:** N rebuys last round's purchases, M auto-buys the best rifle, armour, kit and grenades you can afford, without opening the buy menu. **Enter** starts a match from the main menu.
+- **Online:** client-side prediction with reconciliation. Your client sends its movement as numbered fixed-tick commands; the host runs exactly those ticks and reports where you ended up; your client rewinds to that and replays the commands the host hasn't seen yet, smoothing any small difference over a few frames. Other players are still drawn 100 ms in the past, between snapshots.
+- **Performance:** characters are posed once per rendered frame instead of once per simulation step, and the collision checks no longer allocate on every call.
+### Changed: bots
+- **Human aim:** on a new target a bot flicks with an over- or undershoot, then settles; its turn speed is capped, so it never snaps. Reaction time, flick error, settle time and recoil control all scale with difficulty, and Easy, Normal, Hard and Expert are now clearly apart (Expert settles a 70 degree flick in about 0.2 s, Easy takes about a second and often overshoots).
+- **Moving and shooting:** bots counter-strafe to a stop before firing rifles, strafe between bursts on Hard and Expert, and run-and-gun with SMGs, pistols and shotguns up close.
+- **Memory and hearing:** bots remember where they last saw or heard each enemy, pre-aim that spot while holding or moving, and check corners on their path. They now hear other bots' running footsteps as well as yours and gunfire.
+- **Utility:** bots buy and throw smokes, flashes, molotovs and HEs with real lobs: Ts smoke the CT angles and flash the site on an execute, burn or frag the bomb when they hear a defuse; CTs molly and frag where they hear a push, flash before re-peeking and flash the site on a retake; a losing bot smokes itself off and falls back. A bot that throws a flash looks away from it.
+- **Lean:** bots hold angles leaning out from cover and lean-peek corners (Normal and up).
+- **Teamwork:** supports follow their entry fragger close enough to trade, the nearest teammates swing to trade a kill, and bots on your team call out on the radio (top left): enemies spotted, grenades out, hurt, trading.
+- **Economy:** teams save together on eco rounds, force on the last rounds, and buy armour and utility on pistol rounds; each role buys its own grenades.
+- **Navigation:** a bot knocked off a deck or box re-plans from the floor instead of grinding the wall; a bot that can't reach a raised point picks a new goal before the old last-resort teleport. Bots step out of fires and wait for a molotov on their path to burn out unless time is short.
+- Applies to bomb defusal, deathmatch, career and the campaign (campaign enemies also flash or frag where they last heard you).
+### Fixed
+- Spawning inside a prop: a spawn cell under a container (seen on de_tetsudo) moved the player or bot to the nearest free floor instead of trapping it.
+### Tests
+- `node tests/run.js`: 56 checks (14 new): movement determinism, identical ticks at 60/144/jittery frame rates, acceleration cap, counter-strafe vs release, air-strafe gain, stair step-up / box block / wall slide, staying grounded down stairs, first-shot accuracy, deterministic recoil and recovery, bot aim (no snaps, flick-then-settle, harder is faster, human over/undershoot), grenade lobs landing on target, keybind cleaning.
+- Headless: bot-vs-bot bomb matches on all 9 maps (4 min each, Hard), a campaign mission, a deathmatch, career, online host + client (prediction drift after stopping under 1 mm), the keybind/quick-buy UI, and v3 save migration, with no console errors.
+### Known limits
+- Bots still can't throw lineups over walls they can't see past (they need a clear first 2.5 m), and can't use ladders (there are none).
+- The last-resort unstuck teleport is still there. In the final 9-map bot-vs-bot run (4 simulated minutes per map, 9 bots each) no bot needed it; before the spawn fix de_tetsudo needed it 1-2 times per run.
+- Online prediction covers movement; shots are still decided by the host without lag compensation.
+- Raw mouse input needs a browser with `unadjustedMovement` pointer lock (Chrome/Edge); others fall back to normal input.
+
 ## v4.0.0 (2026-12-18)
 ### Added
 - **PS2 look**, on by default: the 3D view renders at 480 lines and is scaled up with a light ordered dither, textures are low-res and nearest-filtered, and operators and guns are low-poly with vertex colours. Separate switches in Settings (480 lines, dither, low-res textures, shadows) turn each part off.

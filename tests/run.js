@@ -1,9 +1,9 @@
-// Higanbana Strike v4.0 Node tests: the arsenal, attachments, body stats, operators, story data, career rules and map data.
+// Higanbana Strike v4.1 Node tests: core movement/recoil/aim (core.js), the arsenal, attachments, body stats, operators, story data, career rules and map data.
 // Run: node tests/run.js  (no browser needed; the browser checks live in the headless harness)
 'use strict';
 global.window = {};
 const path = require('path'), R = (f) => require(path.join(__dirname, '..', f));
-R('maps.js'); const ARS = R('arsenal.js'), OPS = R('operators.js'), ST = R('story.js'), CA = R('career.js');
+R('maps.js'); const CORE = R('core.js'); const ARS = R('arsenal.js'), OPS = R('operators.js'), ST = R('story.js'), CA = R('career.js');
 const MAPS = window.HGBMaps;
 let pass = 0, fail = 0; const fails = [];
 function t(name, fn) { try { fn(); pass++; } catch (e) { fail++; fails.push(name + ': ' + (e && e.message || e)); } }
@@ -75,6 +75,55 @@ t('injuries carry over until healed', () => { const c = mkC(); CA.injure(c, 'leg
 t('permadeath only when on and critical', () => { const c = mkC(); c.inj = { head: 0.9, torso: 0.6, arm: 0, leg: 0 }; ok(CA.injure(c, 'torso') === null && !c.dead, 'off'); const d = CA.fresh(OPS.PRESETS[0], { permadeath: true }); d.inj = { head: 0.9, torso: 0.6, arm: 0, leg: 0 }; ok(CA.injure(d, 'torso') === 'fallen' && d.dead); ok(CA.buy(d, 'gun', 'p250') !== null, 'fallen can\'t shop'); });
 t('career sanitize drops forged items', () => { const c = mkC(); const bad = JSON.parse(JSON.stringify(c)); bad.owned.fake = 1; bad.loadout.primary = 'awp'; bad.credits = -50; bad.league = 99; const s = CA.sanitize(bad); ok(!s.owned.fake && s.loadout.primary === null && s.credits === 0 && s.league === CA.LEAGUES.length - 1); });
 t('career save/load', () => { const mem = {}; const st = { getItem: (k) => mem[k] || null, setItem: (k, v) => (mem[k] = v) }; const all = { slots: [mkC()], active: 0, fallen: [] }; all.slots[0].credits = 777; CA.saveAll(st, all); const l = CA.loadAll(st); ok(l.slots.length === 1 && l.slots[0].credits === 777); });
+
+// ---------------------------------------------------------------- v4.1 core: movement, fixed tick, recoil, bot aim, grenades, binds
+const P = CORE.P, TK = P.TICK;
+// a test world: flat floor, a wall at x = 5, a 0.3 m step at z in [3,6] for x < -2, a 0.9 m box at z in [-6,-3] for x < -2
+const TW = {
+  floorH(x, z) { if (x < -2 && z > 3 && z < 6) return 0.3; if (x < -2 && z > -6 && z < -3) return 0.9; return 0; },
+  blocked(x, z, y) { if (x + P.RAD > 5) return true; if (x - P.RAD < -2 && z > -6 && z < -3 && y < 0.9 - P.STEP) return true; return false; },
+  ceilH() { return Infinity; }
+};
+const mkA = (x, z) => ({ pos: { x: x || 0, y: 0, z: z || 0 }, vel: { x: 0, y: 0, z: 0 }, ducked: false, onGround: true, jumpMul: 1 });
+const runScript = (ticks) => { const a = mkA(); const out = []; for (let i = 0; i < ticks; i++) { const ph = (i / 40) | 0, inp = { f: ph % 3 !== 2, b: false, l: ph % 2 === 0, r: ph % 2 === 1 }; const yaw = CORE.qYaw(Math.sin(i * 0.03) * 1.2); const w = CORE.wishDir(inp, yaw); CORE.pmove(a, w, w.x || w.z ? 6.35 : 0, TK, i % 97 === 50, TW); } return a; };
+t('movement is deterministic', () => { const a = runScript(900), b = runScript(900); ok(a.pos.x === b.pos.x && a.pos.y === b.pos.y && a.pos.z === b.pos.z && a.vel.x === b.vel.x && a.vel.z === b.vel.z, 'diverged'); });
+t('fixed step: same ticks at any frame rate', () => {
+  const run = (frames) => { const a = mkA(), st = CORE.stepper(TK, 8); let n = 0; for (const dt of frames) st.advance(dt, (h) => { const w = CORE.wishDir({ f: true, r: n % 50 < 25 }, 0.3); CORE.pmove(a, w, 6, h, false, TW); n++; }); return [a, n, st]; };
+  const f60 = Array(240).fill(1 / 60), f144 = Array(576).fill(1 / 144), fj = []; let T = 0; let seed = 7; while (T < 4 - 1e-9) { seed = (seed * 16807) % 2147483647; const d = Math.min(4 - T, 0.004 + (seed / 2147483647) * 0.03); fj.push(d); T += d; }
+  const [a1, n1] = run(f60), [a2, n2] = run(f144), [a3, n3] = run(fj);
+  ok(Math.abs(n1 - n2) <= 1 && Math.abs(n1 - n3) <= 1, `ticks ${n1}/${n2}/${n3}`); const m = Math.min(n1, n2, n3);
+  const [b1] = run(Array(m).fill(TK)); ok(near(b1.pos.x, run(Array(m).fill(TK))[0].pos.x, 0), 'repeatable');
+  ok(n1 === 256, 'ticks at 60 fps ' + n1);
+});
+t('ground: reaches top speed fast and never exceeds it', () => { const a = mkA(-50, 0), w = CORE.wishDir({ r: true }, 0); let tTop = -1, max = 0; for (let i = 0; i < 128; i++) { CORE.pmove(a, w, 6.35, TK, false, { floorH: () => 0, blocked: () => false, ceilH: () => Infinity }); const sp = Math.hypot(a.vel.x, a.vel.z); max = Math.max(max, sp); if (tTop < 0 && sp > 6.35 * 0.97) tTop = i * TK; } ok(tTop > 0 && tTop < 0.6, 'top at ' + tTop); ok(max <= 6.35 + 1e-9, 'max ' + max); });
+t('counter-strafing stops faster than letting go', () => {
+  const free = { floorH: () => 0, blocked: () => false, ceilH: () => Infinity }, stopAt = 6.35 * 0.34;
+  const ticksTo = (inp) => { const a = mkA(); a.vel.x = 6.35; for (let i = 1; i < 200; i++) { const w = CORE.wishDir(inp, 0); CORE.pmove(a, w, w.x || w.z ? 6.35 : 0, TK, false, free); if (Math.hypot(a.vel.x, a.vel.z) < stopAt) return i; } return 999; };
+  const release = ticksTo({}), counter = ticksTo({ l: true }); ok(counter < release, `counter ${counter} vs release ${release}`); ok(counter * TK < 0.12, 'counter-strafe within 120 ms: ' + counter * TK);
+});
+t('air strafing gains speed', () => { const free = { floorH: () => 0, blocked: () => false, ceilH: () => Infinity }, a = mkA(); a.vel.x = 0; a.vel.z = -6; a.pos.y = 0; let yaw = 0; CORE.pmove(a, CORE.wishDir({}, 0), 0, TK, true, free); const v0 = Math.hypot(a.vel.x, a.vel.z); for (let i = 0; i < 40; i++) { yaw += 0.02; CORE.pmove(a, CORE.wishDir({ l: true }, yaw), 6, TK, false, free); } ok(Math.hypot(a.vel.x, a.vel.z) > v0 + 0.5, 'no gain ' + v0 + ' -> ' + Math.hypot(a.vel.x, a.vel.z)); });
+t('steps up a stair, not onto a box; slides along walls', () => {
+  const a = mkA(0, 4.5), w = CORE.wishDir({ l: true }, 0); for (let i = 0; i < 90; i++) CORE.pmove(a, w, 6, TK, false, TW); ok(a.pos.x < -2.5 && near(a.pos.y, 0.3, 1e-6) && a.onGround, 'step ' + JSON.stringify(a.pos));
+  const b = mkA(0, -4.5); for (let i = 0; i < 90; i++) CORE.pmove(b, w, 6, TK, false, TW); ok(b.pos.x > -2 && b.pos.y === 0, 'box ' + JSON.stringify(b.pos));
+  const c = mkA(3, 0), d = { x: Math.SQRT1_2, y: 0, z: -Math.SQRT1_2 }; for (let i = 0; i < 64; i++) CORE.pmove(c, d, 6, TK, false, TW); ok(c.pos.x <= 5 - P.RAD + 1e-9 && c.pos.z < -2.5, 'slide ' + JSON.stringify(c.pos));
+});
+t('walking down a stair stays on the ground', () => { const a = mkA(-4, 4.5), w = CORE.wishDir({ r: true }, 0); a.pos.y = 0.3; let air = 0; for (let i = 0; i < 64; i++) { CORE.pmove(a, w, 6, TK, false, TW); if (!a.onGround) air++; } ok(air === 0 && a.pos.y === 0, 'airborne ticks ' + air); });
+t('first shot is accurate only when stopped and recovered', () => { ok(CORE.firstShotK(0, 0, 6, true) < 0.2); ok(CORE.firstShotK(0, 5, 6, true) === 1, 'moving'); ok(CORE.firstShotK(2, 0, 6, true) === 1, 'spraying'); ok(CORE.firstShotK(0, 0, 6, false) === 1, 'air'); ok(CORE.firstShotK(0, 1.5, 6, true) < 1, 'slow walk counts as stopped'); });
+t('recoil patterns are deterministic and recover', () => {
+  const ak = W.ak47, pat = ARS.SPRAY.ak47; const a = [], b = []; for (let n = 1; n <= 30; n++) { a.push(CORE.recoilStep(ak, n, pat)); b.push(CORE.recoilStep(ak, n, pat)); }
+  ok(JSON.stringify(a) === JSON.stringify(b), 'same pattern'); for (let n = 0; n < 8; n++) ok(a[n][0] > 0, 'climbs on shot ' + (n + 1));
+  ok(CORE.recoilClimb(ak, 10, pat) > CORE.recoilClimb(ak, 5, pat), 'climb grows'); ok(Math.sign(a[20][1]) !== Math.sign(a[12][1]) || Math.abs(a[20][1]) > 0, 'sways sideways');
+  for (const id of ['m4a1', 'mp5', 'p90']) { const p1 = []; for (let n = 1; n <= 12; n++) p1.push(CORE.recoilStep(W[id], n, ARS.SPRAY[id])[1]); ok(new Set(p1.map((v) => v.toFixed(6))).size > 3, id + ' pattern'); }
+  let k = 1; for (let i = 0; i < 64; i++) k *= CORE.recoverK(W.ak47.recover || 6, TK); ok(k < 0.01, 'recovers within a second: ' + k);
+});
+const DIFFS = [{ turn: 7, maxTurn: 4, flick: 0.32, corr: 0.34 }, { turn: 10, maxTurn: 8, flick: 0.22, corr: 0.22 }, { turn: 13, maxTurn: 13, flick: 0.15, corr: 0.14 }, { turn: 17, maxTurn: 20, flick: 0.1, corr: 0.09 }];
+const lcg = (seed) => { seed = (seed * 48271 * 7919) % 2147483647 || 1; for (let i = 0; i < 5; i++) seed = (seed * 16807) % 2147483647; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
+const settle = (D, turn, rnd) => { const s = CORE.aimInit({}, 0, 0); CORE.aimAcquire(s, turn, 0.05, D, rnd); let t = 0, maxStep = 0, prev = 0; while (t < 3) { const rem = CORE.aimStep(s, turn, 0.05, D, TK); maxStep = Math.max(maxStep, Math.abs(CORE.wrapA(s.yaw - prev))); prev = s.yaw; t += TK; if (rem < 0.012) break; } return { t, maxStep }; };
+t('bot aim: no snaps (turn speed capped)', () => { for (const D of DIFFS) for (const turn of [0.4, 1.6, 3]) { const r = settle(D, turn, lcg(3)); ok(r.maxStep <= D.maxTurn * TK + 1e-9, `step ${r.maxStep} > cap`); } });
+t('bot aim: flick then settle; harder is faster', () => { const T = DIFFS.map((D) => { let sum = 0; for (let i = 0; i < 20; i++) sum += settle(D, 1.2, lcg(11 + i)).t; return sum / 20; }); ok(T[0] > T[1] && T[1] > T[2] && T[2] > T[3], 'times ' + T.map((x) => x.toFixed(2))); ok(T[3] < 0.5 && T[0] < 2.5, 'times ' + T); });
+t('bot aim: flicks miss by a human amount', () => { let over = 0, under = 0; for (let i = 0; i < 200; i++) { const s = CORE.aimInit({}, 0, 0); CORE.aimAcquire(s, 1.5, 0, DIFFS[1], lcg(100 + i)); if (s.offY > 0.02) over++; else if (s.offY < -0.02) under++; } ok(over > 80 && under > 30, `over ${over} under ${under}`); });
+t('grenade lob lands on target', () => { for (const [dist, dy] of [[8, 0], [15, -1], [22, 2]]) { const pitch = 0.62, v = CORE.lobSpeed(dist, dy, pitch, 20); ok(v > 0 && v < 30, 'speed ' + v); let x = 0, y = 0, vx = v * Math.cos(pitch), vy = v * Math.sin(pitch); const h = 0.001; while (!(vy < 0 && y <= dy)) { x += vx * h; vy -= 20 * h; y += vy * h; } ok(Math.abs(x - dist) < 0.15, `landed ${x} for ${dist}`); } });
+t('keybinds: defaults, no duplicates, Esc reserved', () => { const d = CORE.cleanBinds(null); ok(d.fwd === 'KeyW' && d.jump === 'Space'); const c = CORE.cleanBinds({ fwd: 'KeyI', back: 'KeyI', jump: 'Escape', reload: '' }); ok(c.fwd === 'KeyI' && c.back === '' && c.jump === 'Space' && c.reload === ''); const vals = Object.values(CORE.cleanBinds({ reload: 'KeyW' })).filter(Boolean); ok(new Set(vals).size === vals.length, 'dupes'); ok(CORE.keyLabel('KeyQ') === 'Q' && CORE.keyLabel('ControlLeft') === 'Ctrl'); });
 
 console.log(`${pass} passed, ${fail} failed`);
 for (const f of fails) console.log('  FAIL ' + f);
